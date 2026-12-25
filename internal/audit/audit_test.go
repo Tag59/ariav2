@@ -72,3 +72,20 @@ func TestWrapApprover(t *testing.T) {
 		t.Errorf("attendu approval_denied, obtenu %s", j2.Events()[1].Kind)
 	}
 }
+
+func TestRecord_Chaine(t *testing.T) {
+	j := New(nil)
+	j.now = func() time.Time { return time.Unix(0, 0).UTC() }
+	j.Phase("a")
+	j.Phase("b")
+	ev := j.Events()
+	if ev[0].Seq != 0 || ev[1].Seq != 1 {
+		t.Fatalf("seq: %d,%d", ev[0].Seq, ev[1].Seq)
+	}
+	if ev[0].PrevHash != chainSeed {
+		t.Errorf("genesis prev_hash = %q, attendu chainSeed %q", ev[0].PrevHash, chainSeed)
+	}
+	if ev[0].Hash == "" || ev[1].PrevHash != ev[0].Hash {
+		t.Errorf("chaînage rompu : %+v", ev)
+	}
+}

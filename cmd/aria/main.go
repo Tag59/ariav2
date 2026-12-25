@@ -47,8 +47,18 @@ func main() {
 	playbooksDir := flag.String("playbooks", "playbooks", "dossier des playbooks")
 	reportDir := flag.String("report", "", "dossier où écrire le rapport (md/json/html) ; vide = pas de rapport")
 	auditPath := flag.String("audit", "", "fichier JSONL du journal d'audit (défaut : <report>/audit.jsonl si -report)")
+	verifyAudit := flag.String("verify-audit", "", "vérifie l'intégrité (chaînage par hachage) d'un journal d'audit JSONL, puis quitte")
+	root := flag.String("root", "", "hash racine attendu pour -verify-audit (ancre hors-bande, optionnel)")
 	egressProxy := flag.String("egress-proxy", "", "URL de la passerelle d'egress scopée (ex. http://aria-egw:8888) ; les outils HTTP (nuclei, sqlmap) sortent par elle")
 	flag.Parse()
+
+	// Mode hors ligne : vérifier l'intégrité d'un journal d'audit (ne nécessite pas
+	// d'engagement). Code de sortie 0 = intègre, 1 = altéré ou ancre non concordante.
+	if *verifyAudit != "" {
+		msg, code := verifierAudit(*verifyAudit, *root)
+		fmt.Println(msg)
+		os.Exit(code)
+	}
 
 	if *engPath == "" {
 		fmt.Fprintln(os.Stderr, "aria : --engagement <engagement.yaml> est obligatoire ; ARIA ne démarre pas sans autorisation valide")
@@ -103,6 +113,33 @@ func afficherEngagement(eng *engagement.Engagement) {
 	fmt.Printf("  dans le scope : %v\n", in)
 	fmt.Printf("  hors scope    : %v\n", out)
 	fmt.Printf("  catégories RoE: %v\n", eng.RoE.AllowedCategories)
+}
+
+// verifierAudit relit un journal d'audit JSONL et vérifie son chaînage par hachage.
+// Renvoie un message à afficher et un code de sortie (0 = intègre, 1 sinon). Si ancre
+// est non vide, le hash racine recalculé doit lui être égal (ancrage hors-bande).
+func verifierAudit(path, ancre string) (string, int) {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Sprintf("aria : ouverture du journal %q : %v", path, err), 1
+	}
+	defer f.Close()
+	events, err := audit.Load(f)
+	if err != nil {
+		return fmt.Sprintf("aria : journal illisible : %v", err), 1
+	}
+	root, err := audit.Verify(events)
+	if err != nil {
+		return fmt.Sprintf("journal ALTÉRÉ : %v", err), 1
+	}
+	if ancre != "" && ancre != root {
+		return fmt.Sprintf("chaîne cohérente mais hash racine ≠ ancre fournie\n  racine : %s\n  ancre  : %s", root, ancre), 1
+	}
+	suffixe := ""
+	if ancre != "" {
+		suffixe = " et conforme à l'ancre"
+	}
+	return fmt.Sprintf("journal intègre%s (%d événements), hash racine : %s", suffixe, len(events), root), 0
 }
 
 // verifierCible affiche si une cible est dans le périmètre.
@@ -244,6 +281,9 @@ func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage,
 	}
 	if p := journalPath(auditPath, reportDir); p != "" {
 		fmt.Printf("\n→ Journal d'audit : %s (%d événements)\n", p, len(j.Events()))
+		fmt.Printf("  hash racine : %s\n", j.RootHash())
+		fmt.Println("  Notez ce hash hors du fichier pour vérifier l'intégrité plus tard :")
+		fmt.Printf("    aria -verify-audit %s -root %s\n", p, j.RootHash())
 	}
 	return nil
 }

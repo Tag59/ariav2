@@ -8,6 +8,8 @@ package audit
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,6 +21,10 @@ import (
 	"github.com/Tag59/aria/internal/agent"
 	"github.com/Tag59/aria/internal/graph"
 )
+
+// chainSeed est la graine de genesis du chaînage par hachage (séparation de
+// domaine). Le premier événement a PrevHash = chainSeed.
+const chainSeed = "aria-audit/v1"
 
 // Kind énumère les types d'événements.
 const (
@@ -47,28 +53,49 @@ type Event struct {
 	Port     int       `json:"port,omitempty"`
 	Severity string    `json:"severity,omitempty"`
 	Title    string    `json:"title,omitempty"`
+
+	// Chaînage par hachage (garde-fou d'intégrité). Toujours présents.
+	Seq      uint64 `json:"seq"`
+	PrevHash string `json:"prev_hash"` // hash de l'événement précédent (chainSeed au genesis)
+	Hash     string `json:"hash"`      // hex(sha256) de cet événement, Hash mis à "" pendant le calcul
 }
 
 // Journal accumule les événements et, si un writer est fourni, les écrit au fil de
 // l'eau en JSONL. Sûr pour un usage concurrent (la boucle de l'agent peut écrire
 // depuis plusieurs goroutines).
 type Journal struct {
-	mu     sync.Mutex
-	events []Event
-	w      io.Writer
-	now    func() time.Time // injectable pour les tests
+	mu       sync.Mutex
+	events   []Event
+	w        io.Writer
+	now      func() time.Time // injectable pour les tests
+	seq      uint64           // prochaine séquence
+	prevHash string           // hash du dernier événement consigné (chainSeed au départ)
 }
 
 // New crée un journal. Si w n'est pas nil, chaque événement y est aussi écrit
 // immédiatement en JSONL (append-only).
 func New(w io.Writer) *Journal {
-	return &Journal{w: w, now: time.Now}
+	return &Journal{w: w, now: time.Now, prevHash: chainSeed}
+}
+
+// hashEvent calcule le hash d'un événement : hex(sha256(JSON de l'événement avec
+// Hash vide)). Comme Seq et PrevHash font partie de l'événement, le hash les couvre.
+func hashEvent(e Event) string {
+	e.Hash = ""
+	canon, _ := json.Marshal(e)
+	sum := sha256.Sum256(canon)
+	return hex.EncodeToString(sum[:])
 }
 
 func (j *Journal) record(e Event) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	e.Time = j.now()
+	e.Seq = j.seq
+	e.PrevHash = j.prevHash
+	e.Hash = hashEvent(e)
+	j.seq++
+	j.prevHash = e.Hash
 	j.events = append(j.events, e)
 	if j.w != nil {
 		if b, err := json.Marshal(e); err == nil {
@@ -76,6 +103,15 @@ func (j *Journal) record(e Event) {
 			j.w.Write([]byte("\n"))
 		}
 	}
+}
+
+// RootHash renvoie le hash racine : le hash du dernier événement consigné (ou
+// chainSeed si le journal est vide). À consigner hors-bande pour vérifier
+// l'intégrité ultérieurement.
+func (j *Journal) RootHash() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.prevHash
 }
 
 // --- méthodes de consignation ---
@@ -186,6 +222,33 @@ func Load(r io.Reader) ([]Event, error) {
 		events = append(events, e)
 	}
 	return events, sc.Err()
+}
+
+// Verify recalcule le chaînage par hachage d'une suite d'événements relue. Elle
+// renvoie le hash racine (hash du dernier événement) si la chaîne est intègre, sinon
+// une erreur nommant l'index et la nature de la PREMIÈRE rupture (séquence,
+// chaînage, ou contenu altéré). Une liste vide renvoie ("", nil).
+func Verify(events []Event) (root string, err error) {
+	expected := chainSeed
+	for i, e := range events {
+		if e.Seq != uint64(i) {
+			return "", fmt.Errorf("audit : séquence rompue à l'index %d (seq %d)", i, e.Seq)
+		}
+		if e.PrevHash != expected {
+			if i == 0 && e.PrevHash != chainSeed {
+				return "", fmt.Errorf("audit : chaînage rompu à seq 0 (journal non chaîné ou format antérieur)")
+			}
+			return "", fmt.Errorf("audit : chaînage rompu à seq %d", i)
+		}
+		if got := hashEvent(e); got != e.Hash {
+			return "", fmt.Errorf("audit : contenu altéré à seq %d", i)
+		}
+		expected = e.Hash
+	}
+	if expected == chainSeed {
+		return "", nil
+	}
+	return expected, nil
 }
 
 // --- wrapper d'approbateur traçant les décisions ---

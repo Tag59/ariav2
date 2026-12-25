@@ -45,7 +45,7 @@ Le LLM est **local** (Ollama) : aucune donnée de mission ne quitte la machine.
 | 3 | **RoE** : catégories activables ; interdits durs impossibles | `engagement.RoE` + `hardProhibited` |
 | 4 | **Tiers d'approbation** : recon auto, intrusif validé par l'humain (dry-run) | `agent.Approver` + `Executor` (gating) + `Tool.RequiresApproval` / playbook `requires_approval` |
 | 5 | **Sandbox** : conteneur jetable, réseau limité | `internal/sandbox` (DockerRunner durci) |
-| 6 | **Audit** : journal horodaté rejouable | `internal/audit` (JSONL append-only, branché CLI + TUI) |
+| 6 | **Audit** : journal horodaté rejouable et **infalsifiable** | `internal/audit` (JSONL append-only, chaînage par hachage + `Verify`, branché CLI + TUI) |
 | 7 | **Anti-injection** : sorties cibles = données, pas instructions | parsing dans les adapters + prompts de rôle |
 
 Deux invariants globaux :
@@ -139,8 +139,9 @@ aria/
 │   │   ├── render.go           #   tableaux console / Markdown
 │   │   └── eval_test.go
 │   └── audit/                  # ✅ journal de mission horodaté (JSONL rejouable)
-│       ├── audit.go            #   Journal, événements, WrapApprover, Render, Load
-│       └── audit_test.go
+│       ├── audit.go            #   Journal, événements, WrapApprover, Render, Load, chaînage + Verify
+│       ├── audit_test.go
+│       └── chain_test.go        #   tests du chaînage par hachage et de Verify
 │
 ├── playbooks/
 │   ├── web.yaml                # playbook web déclaratif (WSTG/PTES)
@@ -423,6 +424,15 @@ une action — qui échouera ensuite aux étapes 3-4.
   (qui a approuvé/refusé quoi, et quand).
 - La CLI et la TUI alimentent le journal (via `OnStep` et le wrapper) et l'écrivent
   dans `<report>/audit.jsonl` (ou `-audit <fichier>`).
+- **Infalsifiable (chaînage par hachage).** Chaque événement porte `seq`,
+  `prev_hash` et `hash = sha256(événement)` ; toute modification, insertion,
+  suppression ou réordonnancement casse la chaîne et devient détectable.
+  `Verify` recalcule la chaîne et pointe la **première** rupture. À la fin de
+  mission, le **hash racine** est affiché pour être consigné hors-bande : c'est
+  l'ancre qui rend la détection valable même si quelqu'un réécrit tout le fichier
+  (modèle Merkle/Git, sans clé). Vérification hors ligne :
+  `aria -verify-audit <fichier> [-root <hash>]`. Garantie assumée :
+  *tamper-evident*, pas *tamper-proof*.
 
 ---
 

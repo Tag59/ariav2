@@ -75,8 +75,9 @@ type approvalMsg struct {
 	reply chan bool
 }
 type doneMsg struct {
-	err     error
-	reports []string
+	err      error
+	reports  []string
+	rootHash string
 }
 type tickMsg struct{}
 
@@ -159,7 +160,7 @@ func runMission(p *tea.Program, cfg Config, store *graph.Store, planner *agent.P
 		}
 		reports, _ = report.WriteAll(cfg.ReportDir, report.BuildModel(cfg.Eng, store, actions))
 	}
-	p.Send(doneMsg{reports: reports})
+	p.Send(doneMsg{reports: reports, rootHash: cfg.Journal.RootHash()})
 }
 
 // --- modèle ---
@@ -176,9 +177,10 @@ type model struct {
 	pending *agent.DryRun
 	reply   chan bool
 
-	done    bool
-	err     error
-	reports []string
+	done     bool
+	err      error
+	reports  []string
+	rootHash string
 
 	frame         int
 	width, height int
@@ -243,6 +245,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.done = true
 		m.err = msg.err
 		m.reports = msg.reports
+		m.rootHash = msg.rootHash
 		m.hosts = m.store.Hosts()
 		m.findings = triFindings(m.store.Findings())
 	}
