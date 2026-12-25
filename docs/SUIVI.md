@@ -1,0 +1,76 @@
+# ARIA — Suivi du projet
+
+> Fichier de suivi vivant : état d'avancement, décisions, et ce qui reste à
+> faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
+> [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
+
+Dernière mise à jour : 2026-12-25.
+
+## État courant
+
+Les 7 garde-fous sont en place. Démo bout-en-bout fonctionnelle (recon → profil →
+plan → nuclei → exploitation sous validation humaine → rapport + journal d'audit).
+CI GitHub Actions active (gofmt, vet, build, test).
+
+## Fait
+
+### Lot P0 — Crédibilité (branche `p0-credibilite`, PR #1)
+
+Objectif : rendre vrais trois garde-fous qu'ARIA documentait sans les appliquer.
+
+- **P0-3 Anti-injection** — `internal/promptsafe` (neutralisation CR/LF + caractères
+  de contrôle, longueur bornée, délimiteurs à nonce aléatoire par prompt) ; branché
+  dans l'Analyst et le Planner. Doc `architecture.md §5.3` corrigée (plus de champ
+  `Sanitized` inexistant).
+- **P0-1 Provenance & vérification CVE** — `graph.Finding.Provenance`
+  (`llm_hypothesis`/`tool`/`verified`) ; réconciliateur déterministe
+  (`agent/reconcile.go`) qui valide le format des CVE et ne promeut une hypothèse
+  en « vérifié » que si un outil la corrobore ; interface `Verifier` extensible ;
+  rapport scindé vérifié/hypothèse (MD + HTML) ; branché CLI + TUI.
+- **P0-2 Egress scopé** — `internal/egress` (proxy filtré par `engagement.InScope`,
+  hôte + IP résolues) ; binaire `cmd/ariaegw` + `docker/egw.Dockerfile` ;
+  nuclei/sqlmap forcés par le proxy (`-egress-proxy`) sur réseau Docker `internal` ;
+  réseaux compose `aria-internal`/`aria-egress` ; doc `§5.4` honnête (nmap non
+  proxifié, NAT L3 = extension documentée).
+
+Vérifié : `go vet`, `gofmt -l`, `go test -short ./...` (14 paquets), `go test -race`
+sur egress/agent/graph. Développé en TDD.
+
+## En cours
+
+- PR #1 ouverte, en attente de relecture/merge.
+
+## À faire (feuille de route)
+
+### Court terme
+- [ ] Relecture externe de la PR #1 (`/code-review ultra`) avant merge.
+- [ ] Spike runtime egress : confirmer que nuclei (`-proxy`) et sqlmap (`--proxy`)
+      honorent bien le proxy, redirections comprises, avec les images réelles.
+
+### P1 — Intégrité / robustesse
+- [ ] Chaînage par hachage du journal d'audit (chaque entrée référence le hash de
+      la précédente) pour détecter toute altération a posteriori.
+- [ ] Base CVE offline branchée sur l'interface `Verifier` (promotion « verified »
+      sur correspondance réelle, pas seulement corrélation nuclei).
+
+### P2 — Capacités
+- [ ] `sqli_probe` générique (ne plus cibler Juice Shop en dur).
+- [ ] Confinement L3 de l'egress de nmap (passerelle NAT scopée).
+
+### P3 — Présentation / outillage
+- [x] CI GitHub Actions (gofmt, vet, build, test).
+- [ ] Job `govulncheck` en CI — bloqué : les versions récentes de
+      `golang.org/x/vuln` exigent Go ≥ 1.26 ; à ajouter au passage à Go 1.26.
+- [ ] GIF de démonstration (capture TUI) dans le README.
+- [ ] Génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
+
+## Décisions notables
+
+- Vérification CVE : approche **hybride** (réconciliateur léger + interface
+  `Verifier` extensible) plutôt qu'une base CVE lourde d'emblée.
+- Egress : **passerelle proxy scopée** réutilisant `InScope` + doc honnête, plutôt
+  qu'un filtrage L3 par IP côté hôte (reporté en P2 pour nmap).
+- CLI : flag `-egress-proxy <url>` (passerelle montée par compose/déploiement)
+  plutôt qu'un `-egress-gateway` auto-lançant un conteneur.
+- `nmap` non proxifié : il ne suit aucun lien, sa cible unique est déjà filtrée par
+  `InScope` ; le confinement L3 reste une extension documentée.
