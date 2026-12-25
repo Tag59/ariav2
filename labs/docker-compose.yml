@@ -7,7 +7,17 @@
 # rien d'autre du réseau de l'hôte.
 #
 # Démarrer :  docker compose -f labs/docker-compose.yml up -d
-# Arrêter  :  docker compose -f labs/docker-compose.yml down
+# Arrêter  :  docker compose -f labs/docker-compose.yml --profile egress down
+#
+# Avec la passerelle d'egress scopée (nuclei et sqlmap confinés au périmètre) :
+#   docker compose -f labs/docker-compose.yml --profile egress up -d --build
+#   go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon \
+#     -network aria-lab -egress-proxy http://aria-egw:8888
+# ARIA_ENGAGEMENT_FILE désigne l'engagement appliqué par la passerelle : il doit être
+# le même que celui passé à la CLI.
+#
+# Si 172.28.0.0/24 est déjà pris sur la machine : définir ARIA_LAB_SUBNET et
+# ARIA_LAB_IP, et reporter l'IP dans l'engagement.
 #
 # La cible est aussi publiée sur http://127.0.0.1:3000 pour que tu puisses la voir
 # dans un navigateur pendant la démo (retire la section "ports" pour une isolation
@@ -19,9 +29,29 @@ services:
     container_name: aria-juice-shop
     networks:
       aria-lab:
-        ipv4_address: 172.28.0.10
+        ipv4_address: ${ARIA_LAB_IP:-172.28.0.10}
     ports:
       - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  # Passerelle d'egress scopée, activée par « --profile egress ». Elle a un pied sur
+  # chaque réseau : aria-internal (côté outils) et aria-lab (côté cible). Pour une
+  # cible hors du lab, remplacer aria-lab par un réseau qui a une route vers elle.
+  egw:
+    profiles: [egress]
+    build:
+      context: ..
+      dockerfile: docker/egw.Dockerfile
+    image: aria/egw
+    container_name: aria-egw
+    environment:
+      ARIA_ENGAGEMENT: /engagement.yaml
+    volumes:
+      - ${ARIA_ENGAGEMENT_FILE:-../examples/engagement.lab.yaml}:/engagement.yaml:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [aria-internal, aria-lab]
     restart: unless-stopped
 
 networks:
@@ -30,34 +60,12 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.28.0.0/24
+        - subnet: ${ARIA_LAB_SUBNET:-172.28.0.0/24}
 
-  # Réseau des outils (nuclei, sqlmap) quand l'egress scopé est activé : INTERNE,
-  # donc AUCUNE route vers l'extérieur. Les outils n'en sortent que via la passerelle
-  # aria-egw (proxy filtré par le scope). Fail-safe : pas de passerelle ⇒ pas de sortie.
+  # Réseau des outils HTTP (nuclei, sqlmap) quand l'egress scopé est activé :
+  # INTERNE, donc AUCUNE route vers l'extérieur. Les outils n'en sortent que via la
+  # passerelle aria-egw. Pas de passerelle => pas de sortie (fail-safe).
   aria-internal:
     name: aria-internal
     driver: bridge
     internal: true
-
-  # Réseau de sortie : seule la passerelle y est attachée (côté « extérieur »).
-  aria-egress:
-    name: aria-egress
-    driver: bridge
-
-# Passerelle d'egress scopée. Décommenter et renseigner le chemin de l'engagement
-# pour l'activer ; la CLI est alors lancée avec -egress-proxy http://aria-egw:8888
-# et -network aria-internal.
-#
-#   egw:
-#     build:
-#       context: ..
-#       dockerfile: docker/egw.Dockerfile
-#     image: aria/egw
-#     container_name: aria-egw
-#     environment:
-#       ARIA_ENGAGEMENT: /engagement.yaml
-#     volumes:
-#       - ../examples/engagement.lab.yaml:/engagement.yaml:ro
-#     networks: [aria-internal, aria-egress]
-#     restart: unless-stopped

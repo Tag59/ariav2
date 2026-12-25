@@ -275,9 +275,17 @@ Mitigations:
   no external route at all) and are forced through the `aria/egw` gateway
   (`cmd/ariaegw`), a proxy whose only policy is `engagement.InScope`: the
   destination host **and every resolved IP** must be in scope, otherwise the
-  request is refused (`403`) and logged. The gateway reuses the same `InScope` as
-  the rest of ARIA — one source of truth. Fail-safe: with no gateway reachable on
-  an internal network, nothing egresses at all.
+  request is refused (`403`) and logged. It then connects to the very IP it vetted,
+  never by name, so a second DNS answer cannot move the connection off scope (DNS
+  rebinding). The gateway reuses the same `InScope` as the rest of ARIA — one source
+  of truth. Fail-safe: with no gateway reachable on an internal network, nothing
+  egresses at all, and ARIA refuses to start if the tools' network is not `internal`.
+- **Two networks, one gateway.** The HTTP tools sit on `-egress-network` (default
+  `aria-internal`); nmap stays on `-network`, next to the target. The gateway is
+  attached to both, which is the only path between them.
+- **Checked with the real images.** `ARIA_EGRESS_IT=1 go test ./internal/tools -run
+  EgressReel` points nuclei and sqlmap at an in-scope server that redirects to an
+  off-scope canary, with and without the gateway.
 - `nmap` (port_scan / smb_enum) is **not** proxied: it does not follow links and
   only contacts the single target it is given, which already passed `InScope`.
   Confining nmap's outbound traffic at L3 (a scoped NAT gateway) is a documented

@@ -135,6 +135,11 @@ go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon -network aria-
 
 # Mode TUI (interface terminal, modale d'approbation pour l'intrusif)
 go run ./cmd/aria -engagement examples/engagement.lab-exploit.yaml -tui -network aria-lab
+
+# Avec la passerelle d'egress : nuclei et sqlmap ne peuvent joindre que le périmètre
+docker compose -f labs/docker-compose.yml --profile egress up -d --build
+go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon -network aria-lab \
+  -egress-proxy http://aria-egw:8888 -report reports
 ```
 
 Prérequis mission : Docker et Ollama lancés (`ollama pull qwen3:8b`).

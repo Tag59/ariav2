@@ -15,7 +15,7 @@ authorization:
   authorized_by: "Propriétaire du lab (moi-même)"
   signed: true
   valid_from: "2026-01-01"
-  valid_until: "2026-12-31"
+  valid_until: "2027-12-31"
 
 scope:
   in:

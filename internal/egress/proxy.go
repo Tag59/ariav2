@@ -10,6 +10,8 @@
 package egress
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -26,9 +28,16 @@ type InScoper interface {
 	InScope(target string) (bool, error)
 }
 
+// dialTimeout borne l'établissement de chaque connexion sortante.
+const dialTimeout = 10 * time.Second
+
+// errHorsScope signale une destination refusée par le périmètre.
+var errHorsScope = errors.New("cible hors périmètre autorisé")
+
 type proxy struct {
-	scope   InScoper
-	resolve Resolver
+	scope     InScoper
+	resolve   Resolver
+	transport *http.Transport
 }
 
 // NewProxy construit le handler proxy. Si resolve est nil, net.LookupIP est utilisé.
@@ -36,7 +45,15 @@ func NewProxy(scope InScoper, resolve Resolver) http.Handler {
 	if resolve == nil {
 		resolve = func(h string) ([]net.IP, error) { return net.LookupIP(h) }
 	}
-	return &proxy{scope: scope, resolve: resolve}
+	p := &proxy{scope: scope, resolve: resolve}
+	p.transport = &http.Transport{
+		// Pas de Proxy : la passerelle est le point de sortie, elle ne doit pas être
+		// détournée par une variable d'environnement.
+		DialContext:        p.dial,
+		DisableCompression: true, // réponse relayée telle quelle
+		IdleConnTimeout:    30 * time.Second,
+	}
+	return p
 }
 
 func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +62,7 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "egress : hôte indéterminé", http.StatusBadRequest)
 		return
 	}
-	if !p.allowed(host) {
+	if _, err := p.vettedIPs(host); err != nil {
 		log.Printf("egress : REFUS (hors scope) %s %s", r.Method, host)
 		http.Error(w, "egress : cible hors périmètre autorisé", http.StatusForbidden)
 		return
@@ -57,26 +74,54 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.handleHTTP(w, r)
 }
 
-// allowed applique le périmètre : l'hôte doit être dans le scope, et toutes ses IP
-// résolues aussi (anti-rebinding basique). Fail-closed à la moindre erreur.
-func (p *proxy) allowed(host string) bool {
+// vettedIPs applique le périmètre : l'hôte doit être dans le scope, et toutes ses IP
+// résolues aussi. Fail-closed à la moindre erreur. Les IP renvoyées sont les seules
+// auxquelles il est permis de se connecter.
+func (p *proxy) vettedIPs(host string) ([]net.IP, error) {
 	if ok, err := p.scope.InScope(host); err != nil || !ok {
-		return false
+		return nil, errHorsScope
 	}
 	// Si l'hôte est déjà une IP littérale, InScope l'a tranché ; pas besoin de résoudre.
-	if net.ParseIP(host) != nil {
-		return true
+	if ip := net.ParseIP(host); ip != nil {
+		return []net.IP{ip}, nil
 	}
 	ips, err := p.resolve(host)
-	if err != nil || len(ips) == 0 {
-		return false
+	if err != nil {
+		return nil, err
+	}
+	if len(ips) == 0 {
+		return nil, errHorsScope
 	}
 	for _, ip := range ips {
 		if ok, err := p.scope.InScope(ip.String()); err != nil || !ok {
-			return false
+			return nil, errHorsScope
 		}
 	}
-	return true
+	return ips, nil
+}
+
+// dial vérifie addr puis se connecte directement aux IP vérifiées. Composer par nom
+// provoquerait une seconde résolution, qu'un DNS hostile pourrait faire pointer hors
+// périmètre après le contrôle (DNS rebinding).
+func (p *proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := p.vettedIPs(host)
+	if err != nil {
+		return nil, err
+	}
+	d := net.Dialer{Timeout: dialTimeout}
+	var derniere error
+	for _, ip := range ips {
+		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		derniere = err
+	}
+	return nil, derniere
 }
 
 func (p *proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +131,8 @@ func (p *proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	copyHeaders(outReq.Header, r.Header)
-	resp, err := http.DefaultTransport.RoundTrip(outReq)
+	outReq.ContentLength = r.ContentLength // sinon le corps repart en « chunked »
+	resp, err := p.transport.RoundTrip(outReq)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("egress : upstream injoignable : %v", err), http.StatusBadGateway)
 		return
@@ -98,7 +144,7 @@ func (p *proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
-	upstream, err := net.DialTimeout("tcp", r.Host, 10*time.Second)
+	upstream, err := p.dial(r.Context(), "tcp", r.Host)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("egress : connexion impossible : %v", err), http.StatusBadGateway)
 		return

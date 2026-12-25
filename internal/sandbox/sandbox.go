@@ -58,6 +58,9 @@ type Spec struct {
 	// ExtraCapAdd liste les capabilities Linux à ajouter par-dessus un cap-drop
 	// complet. Seule une liste blanche vérifiée est acceptée (ex. NET_RAW).
 	ExtraCapAdd []string
+	// Memory remplace la limite mémoire du runner (ex. "2g") pour les outils
+	// gourmands. Vide = limite par défaut.
+	Memory string
 	// Timeout borne l'exécution. Zéro = timeout par défaut du runner.
 	Timeout time.Duration
 }

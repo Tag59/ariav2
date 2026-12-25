@@ -401,7 +401,7 @@ une action — qui échouera ensuite aux étapes 3-4.
   hôtes/services, profils et findings. `-report <dir>` écrit le rapport.
 - `-tui` : même mission dans l'interface terminal.
   Options : `-model`, `-network`, `-image`, `-nuclei-image`, `-sqlmap-image`,
-  `-max-steps`, `-playbooks`, `-report`.
+  `-egress-proxy`, `-egress-network`, `-max-steps`, `-playbooks`, `-report`.
 
 ### 6.12 `eval` / `ariabench` — banc d'évaluation
 
@@ -486,7 +486,7 @@ go run ./cmd/aria -engagement examples/engagement.lab-exploit.yaml -recon -netwo
 go run ./cmd/aria -engagement examples/engagement.lab.yaml -check 8.8.8.8   # HORS SCOPE
 
 # 5. Arrêter le lab
-docker compose -f labs/docker-compose.yml down
+docker compose -f labs/docker-compose.yml --profile egress down
 ```
 
 Résultat attendu : le Planner scanne `172.28.0.10`, le graph se remplit (port 3000),
@@ -524,7 +524,7 @@ CLI recon · banc d'évaluation multi-modèles (ariabench) · **journal d'audit
 → nuclei → exploitation sous validation humaine → rapport + journal d'audit).
 
 **Les 7 garde-fous sont en place.** Suite envisagée : GIF de démonstration
-(capture TUI) ; `sqli_probe` générique (ne plus cibler Juice Shop en dur) ;
+(capture TUI) ;
 génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 
 **Egress confiné au scope (nouveau).** Les outils HTTP qui suivent liens/
@@ -532,8 +532,21 @@ redirections/formulaires (`nuclei`, `sqlmap`) sont forcés de sortir par une
 **passerelle d'egress** (`cmd/ariaegw`, image `aria/egw`) dont la seule politique
 est `engagement.InScope` : hôte **et** IP résolues hors périmètre ⇒ refus (403).
 Les outils tournent alors sur un réseau Docker `internal` (aucune route externe) ;
-sans passerelle, rien ne sort (fail-safe). Activation : `-egress-proxy
-http://aria-egw:8888` côté CLI, réseaux `aria-internal`/`aria-egress` côté compose.
+sans passerelle, rien ne sort (fail-safe). La passerelle se connecte à l'IP qu'elle
+a vérifiée, sans seconde résolution DNS. Activation :
+
+```bash
+docker compose -f labs/docker-compose.yml --profile egress up -d --build
+go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon \
+  -network aria-lab -egress-proxy http://aria-egw:8888
+```
+
+nmap reste sur `-network` ; les outils HTTP passent sur `-egress-network` (défaut
+`aria-internal`). ARIA refuse de démarrer si ce réseau n'est pas `internal`. La
+passerelle applique l'engagement désigné par `ARIA_ENGAGEMENT_FILE` : ce doit être le
+même que celui de la CLI. Test avec les images réelles :
+`ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
+
 `nmap` n'est pas proxifié (il ne suit aucun lien, sa cible unique est déjà filtrée
 par `InScope`) ; le confinement L3 de nmap reste une extension documentée.
 
