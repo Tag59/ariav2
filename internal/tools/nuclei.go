@@ -24,7 +24,11 @@ const imageNucleiParDefaut = "aria/nuclei:latest"
 type NucleiScan struct {
 	image string
 	net   sandbox.NetworkPolicy
+	proxy string // URL du proxy d'egress scopé, si configuré
 }
+
+// SetEgressProxy force le scan à sortir par le proxy d'egress (filtré par scope).
+func (n *NucleiScan) SetEgressProxy(url string) { n.proxy = strings.TrimSpace(url) }
 
 // NewNucleiScan crée l'adapter. net est la politique réseau du bac à sable (le
 // scan a besoin de joindre la cible, donc un réseau isolé du lab).
@@ -112,12 +116,20 @@ func (n *NucleiScan) Prepare(params map[string]any) (Invocation, error) {
 		"-rl", "100", "-timeout", "5",
 	}
 
+	env := []string{"HOME=/tmp"} // nuclei écrit son cache/config dans HOME (tmpfs)
+	if n.proxy != "" {
+		// Sortie forcée par le proxy d'egress scopé : nuclei suit liens/redirections,
+		// le proxy garantit qu'elles restent dans le périmètre.
+		argv = append(argv, "-proxy", n.proxy)
+		env = append(env, "HTTP_PROXY="+n.proxy, "HTTPS_PROXY="+n.proxy)
+	}
+
 	inv := Invocation{
 		Targets: []string{target},
 		Spec: sandbox.Spec{
 			Image:   n.image,
 			Argv:    argv,
-			Env:     []string{"HOME=/tmp"}, // nuclei écrit son cache/config dans HOME (tmpfs)
+			Env:     env,
 			Network: n.net,
 			Timeout: 10 * time.Minute,
 		},

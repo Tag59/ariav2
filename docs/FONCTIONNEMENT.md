@@ -517,6 +517,26 @@ CLI recon · banc d'évaluation multi-modèles (ariabench) · **journal d'audit
 (capture TUI) ; `sqli_probe` générique (ne plus cibler Juice Shop en dur) ;
 génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 
-**Raffinements connus** : filtrage egress par IP exacte côté hôte (chaîne
-`DOCKER-USER`) ; balayage de sous-réseau vérifié bloc par bloc ; dédoublonnage des
-findings entre sources (nuclei vs Analyst peuvent produire des intitulés proches).
+**Egress confiné au scope (nouveau).** Les outils HTTP qui suivent liens/
+redirections/formulaires (`nuclei`, `sqlmap`) sont forcés de sortir par une
+**passerelle d'egress** (`cmd/ariaegw`, image `aria/egw`) dont la seule politique
+est `engagement.InScope` : hôte **et** IP résolues hors périmètre ⇒ refus (403).
+Les outils tournent alors sur un réseau Docker `internal` (aucune route externe) ;
+sans passerelle, rien ne sort (fail-safe). Activation : `-egress-proxy
+http://aria-egw:8888` côté CLI, réseaux `aria-internal`/`aria-egress` côté compose.
+`nmap` n'est pas proxifié (il ne suit aucun lien, sa cible unique est déjà filtrée
+par `InScope`) ; le confinement L3 de nmap reste une extension documentée.
+
+**Provenance des findings (nouveau).** Chaque finding porte une provenance
+(`llm_hypothesis` / `tool` / `verified`). Un réconciliateur déterministe (hors LLM)
+valide le format des CVE et **promeut une hypothèse en « vérifié » seulement si un
+outil la corrobore** ; le rapport sépare « Findings vérifiés » et « Hypothèses à
+confirmer ». Les hypothèses de l'Analyst ne sont plus présentées comme des faits.
+
+**Anti-injection renforcé (nouveau).** Toute donnée issue de la cible insérée dans
+un prompt (versions, bannières, noms d'hôte rDNS) passe par `internal/promptsafe` :
+neutralisation des CR/LF et caractères de contrôle, longueur bornée, et
+encadrement par des délimiteurs à nonce aléatoire par prompt.
+
+**Raffinements connus restants** : balayage de sous-réseau vérifié bloc par bloc ;
+confinement L3 (NAT scopé) de l'egress de nmap.

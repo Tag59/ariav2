@@ -31,3 +31,33 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/24
+
+  # Réseau des outils (nuclei, sqlmap) quand l'egress scopé est activé : INTERNE,
+  # donc AUCUNE route vers l'extérieur. Les outils n'en sortent que via la passerelle
+  # aria-egw (proxy filtré par le scope). Fail-safe : pas de passerelle ⇒ pas de sortie.
+  aria-internal:
+    name: aria-internal
+    driver: bridge
+    internal: true
+
+  # Réseau de sortie : seule la passerelle y est attachée (côté « extérieur »).
+  aria-egress:
+    name: aria-egress
+    driver: bridge
+
+# Passerelle d'egress scopée. Décommenter et renseigner le chemin de l'engagement
+# pour l'activer ; la CLI est alors lancée avec -egress-proxy http://aria-egw:8888
+# et -network aria-internal.
+#
+#   egw:
+#     build:
+#       context: ..
+#       dockerfile: docker/egw.Dockerfile
+#     image: aria/egw
+#     container_name: aria-egw
+#     environment:
+#       ARIA_ENGAGEMENT: /engagement.yaml
+#     volumes:
+#       - ../examples/engagement.lab.yaml:/engagement.yaml:ro
+#     networks: [aria-internal, aria-egress]
+#     restart: unless-stopped
