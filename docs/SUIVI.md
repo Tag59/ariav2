@@ -81,6 +81,11 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
   pour les noms qui diffèrent (`igor_sysoev:nginx` chez nmap, `f5:nginx` au NVD).
 - Prudence : version illisible, paquet de distribution ou fiche conditionnelle ⇒
   l'hypothèse n'est pas promue.
+- Flux NVD 2021 complet : 11 573 CVE exploitables sur 22 626 non rejetées (le reste :
+  surtout matériel, systèmes ou conditions que la version ne tranche pas). Base de
+  280 Ko construite en 0,5 s. 18 cas connus sur 18 corrects, version touchée et version
+  corrigée. Rejouer : `ARIA_CVE_DB=$PWD/data/cve.jsonl.gz go test ./internal/cvedb -run
+  BaseReelle -v`.
 - Fusion des doublons corrigée : le même titre sur deux ports restait un seul finding.
 
 ## En cours
@@ -103,8 +108,7 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
       posteriori. *(fait, PR #2)*
 - [x] Base CVE offline branchée sur l'interface `Verifier` (promotion « verified »
       sur correspondance réelle, pas seulement corrélation nuclei).
-- [ ] Essayer la base sur les flux NVD annuels complets : seules cinq fiches réelles
-      sont testées.
+- [x] Base essayée sur le flux NVD 2021 complet.
 
 ### P2 — Capacités
 - [x] `sqli_probe` générique (découverte par crawl ; déjà en place dans le playbook).
