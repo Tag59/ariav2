@@ -35,8 +35,14 @@ type Model struct {
 	Summary        graph.Summary
 	SeverityCounts map[string]int
 	Hosts          []graph.Host
-	Findings       []graph.Finding // triés par sévérité décroissante
-	Actions        []Action
+	Findings       []graph.Finding // tous les findings, triés par sévérité décroissante
+	// FindingsVerifies et FindingsHypotheses scindent Findings par provenance :
+	// les findings corroborés (outil ou hypothèse promue) d'un côté, les hypothèses
+	// LLM non vérifiées de l'autre. Le rapport les présente séparément pour ne pas
+	// faire passer une hypothèse pour un fait.
+	FindingsVerifies   []graph.Finding
+	FindingsHypotheses []graph.Finding
+	Actions            []Action
 }
 
 // ordreSeverite classe les sévérités de la plus grave à la moins grave.
@@ -64,23 +70,33 @@ func BuildModel(eng *engagement.Engagement, store *graph.Store, actions []Action
 	})
 
 	counts := map[string]int{}
+	var verifies, hypotheses []graph.Finding
 	for _, f := range findings {
 		counts[f.Severity]++
+		if f.Provenance == graph.ProvHypothesis {
+			hypotheses = append(hypotheses, f)
+		} else {
+			// ProvVerified et ProvTool (et toute valeur non « hypothèse ») sont
+			// présentés comme corroborés.
+			verifies = append(verifies, f)
+		}
 	}
 
 	return Model{
-		Title:          "Rapport de mission ARIA",
-		EngagementName: eng.Name,
-		Client:         eng.Client,
-		AuthRef:        eng.Authorization.Reference,
-		GeneratedAt:    time.Now(),
-		ScopeIn:        in,
-		ScopeOut:       out,
-		Categories:     cats,
-		Summary:        store.Summary(),
-		SeverityCounts: counts,
-		Hosts:          store.Hosts(),
-		Findings:       findings,
-		Actions:        actions,
+		Title:              "Rapport de mission ARIA",
+		EngagementName:     eng.Name,
+		Client:             eng.Client,
+		AuthRef:            eng.Authorization.Reference,
+		GeneratedAt:        time.Now(),
+		ScopeIn:            in,
+		ScopeOut:           out,
+		Categories:         cats,
+		Summary:            store.Summary(),
+		SeverityCounts:     counts,
+		Hosts:              store.Hosts(),
+		Findings:           findings,
+		FindingsVerifies:   verifies,
+		FindingsHypotheses: hypotheses,
+		Actions:            actions,
 	}
 }

@@ -22,7 +22,11 @@ const imageSQLMapParDefaut = "aria/sqlmap:latest"
 type SQLiProbe struct {
 	image string
 	net   sandbox.NetworkPolicy
+	proxy string // URL du proxy d'egress scopé, si configuré
 }
+
+// SetEgressProxy force sqlmap à sortir par le proxy d'egress (filtré par scope).
+func (s *SQLiProbe) SetEgressProxy(url string) { s.proxy = strings.TrimSpace(url) }
 
 // NewSQLiProbe crée l'adapter. image vide => image sqlmap par défaut.
 func NewSQLiProbe(image string, net sandbox.NetworkPolicy) *SQLiProbe {
@@ -144,6 +148,11 @@ func (s *SQLiProbe) Prepare(params map[string]any) (Invocation, error) {
 		"--batch", "--level=5", "--risk=3", "--technique=BEU",
 		"--flush-session", "--disable-coloring", "--output-dir=/tmp/sqlmap",
 	}
+	if s.proxy != "" {
+		// Sortie forcée par le proxy d'egress scopé (le crawl/les formulaires peuvent
+		// mener hors cible ; le proxy borne au périmètre).
+		argv = append(argv, "--proxy="+s.proxy)
+	}
 	if crawl > 0 {
 		argv = append(argv, fmt.Sprintf("--crawl=%d", crawl), "--forms")
 	}
@@ -157,12 +166,17 @@ func (s *SQLiProbe) Prepare(params map[string]any) (Invocation, error) {
 		}
 	}
 
+	env := []string{"HOME=/tmp"}
+	if s.proxy != "" {
+		env = append(env, "HTTP_PROXY="+s.proxy, "HTTPS_PROXY="+s.proxy)
+	}
+
 	inv := Invocation{
 		Targets: []string{target},
 		Spec: sandbox.Spec{
 			Image:   s.image,
 			Argv:    argv,
-			Env:     []string{"HOME=/tmp"},
+			Env:     env,
 			Network: s.net,
 			Timeout: 10 * time.Minute,
 		},
@@ -184,6 +198,7 @@ func (s *SQLiProbe) Parse(res sandbox.Result) (Output, error) {
 		Description: "sqlmap a confirmé une injection SQL exploitable (détection non destructive).",
 		Evidence:    extraitInjection(text),
 		Refs:        []string{"CWE-89", "WSTG-INPV-05"},
+		Provenance:  graph.ProvTool,
 	}}}, nil
 }
 

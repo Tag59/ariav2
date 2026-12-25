@@ -48,6 +48,34 @@ func TestBuildModelTriEtComptes(t *testing.T) {
 	}
 }
 
+func TestBuildModel_ScindeParProvenance(t *testing.T) {
+	const yml = `
+name: t
+authorization: {reference: r, authorized_by: a, signed: true, valid_from: "2026-01-01", valid_until: "2026-12-31"}
+scope: {in: ["10.0.0.0/24"]}
+rules_of_engagement: {allowed_categories: [recon]}
+`
+	eng, _ := engagement.ParseAndValidate([]byte(yml))
+	store := graph.NewStore()
+	store.MergeFindings([]graph.Finding{
+		{Host: "10.0.0.10", Port: 80, Title: "Vérifié X", Severity: "high", Provenance: graph.ProvVerified, VerifiedBy: "nuclei"},
+		{Host: "10.0.0.10", Port: 80, Title: "Hypothèse Y", Severity: "medium", Provenance: graph.ProvHypothesis},
+	})
+	m := BuildModel(eng, store, nil)
+
+	if len(m.FindingsVerifies) != 1 || m.FindingsVerifies[0].Title != "Vérifié X" {
+		t.Fatalf("liste vérifiés inattendue : %+v", m.FindingsVerifies)
+	}
+	if len(m.FindingsHypotheses) != 1 || m.FindingsHypotheses[0].Title != "Hypothèse Y" {
+		t.Fatalf("liste hypothèses inattendue : %+v", m.FindingsHypotheses)
+	}
+
+	md := Markdown(m)
+	if !strings.Contains(md, "Findings vérifiés") || !strings.Contains(md, "Hypothèses à confirmer") {
+		t.Fatalf("sections vérifié/hypothèse absentes du Markdown")
+	}
+}
+
 func TestMarkdownEtJSON(t *testing.T) {
 	m := modeleTest(t)
 

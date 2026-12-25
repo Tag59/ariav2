@@ -47,6 +47,7 @@ func main() {
 	playbooksDir := flag.String("playbooks", "playbooks", "dossier des playbooks")
 	reportDir := flag.String("report", "", "dossier où écrire le rapport (md/json/html) ; vide = pas de rapport")
 	auditPath := flag.String("audit", "", "fichier JSONL du journal d'audit (défaut : <report>/audit.jsonl si -report)")
+	egressProxy := flag.String("egress-proxy", "", "URL de la passerelle d'egress scopée (ex. http://aria-egw:8888) ; les outils HTTP (nuclei, sqlmap) sortent par elle")
 	flag.Parse()
 
 	if *engPath == "" {
@@ -67,7 +68,7 @@ func main() {
 
 	// Mode TUI : interface terminal (ne pas polluer l'écran avant l'altscreen).
 	if *tuiMode {
-		if err := lancerTUI(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
+		if err := lancerTUI(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
 			fmt.Fprintf(os.Stderr, "aria : %v\n", err)
 			os.Exit(1)
 		}
@@ -84,7 +85,7 @@ func main() {
 
 	// Mode 2 : boucle de reconnaissance.
 	if *recon {
-		if err := lancerRecon(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
+		if err := lancerRecon(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
 			fmt.Fprintf(os.Stderr, "aria : %v\n", err)
 			os.Exit(1)
 		}
@@ -120,7 +121,7 @@ func verifierCible(eng *engagement.Engagement, cible string) {
 
 // construireExecution bâtit le runner (bac à sable Docker) et le registre d'outils
 // à partir des options. Partagé par le mode CLI et le mode TUI.
-func construireExecution(ctx context.Context, network, image, nucleiImage, sqlmapImage string) (sandbox.Runner, *tools.Registry, error) {
+func construireExecution(ctx context.Context, network, image, nucleiImage, sqlmapImage, egressProxy string) (sandbox.Runner, *tools.Registry, error) {
 	netPol := sandbox.NetworkPolicy{Mode: sandbox.NetNone}
 	if network != "" {
 		netPol = sandbox.NetworkPolicy{Mode: sandbox.NetIsolated, NetworkName: network}
@@ -132,12 +133,22 @@ func construireExecution(ctx context.Context, network, image, nucleiImage, sqlma
 	if err := runner.Available(ctx); err != nil {
 		return nil, nil, fmt.Errorf("Docker requis : %w", err)
 	}
+
+	// Outils HTTP (nuclei, sqlmap) : s'ils sont forcés par une passerelle d'egress
+	// scopée, ils ne peuvent sortir que vers le périmètre autorisé.
+	nuclei := tools.NewNucleiScan(nucleiImage, netPol)
+	sqli := tools.NewSQLiProbe(sqlmapImage, netPol)
+	if egressProxy != "" {
+		nuclei.SetEgressProxy(egressProxy)
+		sqli.SetEgressProxy(egressProxy)
+	}
+
 	reg := tools.NewRegistry()
 	for _, t := range []tools.Tool{
 		tools.NewPortScan(image, netPol),
-		tools.NewNucleiScan(nucleiImage, netPol),
+		nuclei,
 		tools.NewSMBEnum(image, netPol),
-		tools.NewSQLiProbe(sqlmapImage, netPol),
+		sqli,
 	} {
 		if err := reg.Register(t); err != nil {
 			return nil, nil, err
@@ -147,8 +158,8 @@ func construireExecution(ctx context.Context, network, image, nucleiImage, sqlma
 }
 
 // lancerTUI lance la mission dans l'interface terminal.
-func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
-	runner, reg, err := construireExecution(context.Background(), network, image, nucleiImage, sqlmapImage)
+func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
+	runner, reg, err := construireExecution(context.Background(), network, image, nucleiImage, sqlmapImage, egressProxy)
 	if err != nil {
 		return err
 	}
@@ -167,13 +178,15 @@ func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, s
 }
 
 // lancerRecon assemble tous les composants et exécute la boucle recon + analyse.
-func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
+func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
 	ctx := context.Background()
 
 	if network == "" {
 		fmt.Println("\n⚠ Aucun -network fourni : le scan n'aura pas d'accès réseau et ne trouvera rien.")
+	} else if egressProxy == "" {
+		fmt.Println("\n⚠ -network fourni sans -egress-proxy : la sortie des outils HTTP n'est pas confinée au périmètre au niveau réseau (seul InScope protège). Voir docs/architecture.md §5.4.")
 	}
-	runner, reg, err := construireExecution(ctx, network, image, nucleiImage, sqlmapImage)
+	runner, reg, err := construireExecution(ctx, network, image, nucleiImage, sqlmapImage, egressProxy)
 	if err != nil {
 		return err
 	}
@@ -213,6 +226,9 @@ func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage,
 		j.Errorf("analyse : %v", err)
 		return fmt.Errorf("analyse : %w", err)
 	}
+	// Réconciliation déterministe : étiquette la provenance et promeut les
+	// hypothèses corroborées par un outil (hors LLM).
+	agent.Reconcile(store, agent.NewNucleiCorrelation(store))
 
 	for _, f := range store.Findings() {
 		j.Finding(f)

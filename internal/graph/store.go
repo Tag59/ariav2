@@ -130,6 +130,26 @@ func (s *Store) MergeFindings(fs []Finding) {
 	}
 }
 
+// ReplaceAllFindings remplace l'ensemble des findings par fs (copie défensive) et
+// reconstruit l'index de dédoublonnage. Utilisé par le réconciliateur, qui recalcule
+// provenance et fusions à partir des findings accumulés.
+func (s *Store) ReplaceAllFindings(fs []Finding) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.findings = make([]Finding, 0, len(fs))
+	s.seenFindings = make(map[string]bool, len(fs))
+	for _, f := range fs {
+		key := fmt.Sprintf("%s|%d|%s", f.Host, f.Port, f.Title)
+		if s.seenFindings[key] {
+			continue
+		}
+		s.seenFindings[key] = true
+		cp := f
+		cp.Refs = append([]string(nil), f.Refs...)
+		s.findings = append(s.findings, cp)
+	}
+}
+
 // Findings renvoie une copie des findings, triés par hôte puis port puis titre.
 func (s *Store) Findings() []Finding {
 	s.mu.RLock()

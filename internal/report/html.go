@@ -62,6 +62,8 @@ const htmlTmpl = `<!doctype html>
   .sev-medium   { background: #f9a825; color:#1a1a2e; }
   .sev-low      { background: #2e7d32; }
   .sev-info     { background: #0277bd; }
+  .prov-verified { background: #2e7d32; }
+  .prov-hypo     { background: #757575; }
   .finding { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
   .finding .tag { display:inline-block; vertical-align:middle; margin-right:8px; }
   .finding dl { margin: 8px 0 0; display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; font-size: 14px; }
@@ -113,11 +115,30 @@ const htmlTmpl = `<!doctype html>
     {{else}}<p>Aucun service ouvert détecté.</p>{{end}}
   {{end}}
 
-  <h2>Vulnérabilités candidates</h2>
-  {{if not .Findings}}<p>Aucun finding.</p>{{end}}
-  {{range .Findings}}
+  <h2>Findings vérifiés</h2>
+  <p class="meta">Corroborés par un outil déterministe ou par corrélation.</p>
+  {{if not .FindingsVerifies}}<p>Aucun finding vérifié.</p>{{end}}
+  {{range .FindingsVerifies}}
   <div class="finding">
-    <span class="badge {{sevClass .Severity}} tag">{{.Severity}}</span><strong>{{.Title}}</strong>
+    <span class="badge {{sevClass .Severity}} tag">{{.Severity}}</span><span class="badge prov-verified tag">vérifié</span><strong>{{.Title}}</strong>
+    <dl>
+      <dt>Cible</dt><dd class="mono">{{cible .}}</dd>
+      {{if .VerifiedBy}}<dt>Vérifié par</dt><dd>{{.VerifiedBy}}</dd>{{end}}
+      {{if .Description}}<dt>Description</dt><dd>{{.Description}}</dd>{{end}}
+      {{if .Evidence}}<dt>Preuve</dt><dd class="mono">{{.Evidence}}</dd>{{end}}
+      {{if .Impact}}<dt>Impact</dt><dd>{{.Impact}}</dd>{{end}}
+      {{if .Remediation}}<dt>Remédiation</dt><dd>{{.Remediation}}</dd>{{end}}
+      {{if .Refs}}<dt>Références</dt><dd>{{join .Refs ", "}}</dd>{{end}}
+    </dl>
+  </div>
+  {{end}}
+
+  <h2>Hypothèses à confirmer (non vérifiées)</h2>
+  <p class="meta">Proposées par l'analyse (LLM) à partir des versions/bannières ; à valider par l'opérateur.</p>
+  {{if not .FindingsHypotheses}}<p>Aucune hypothèse.</p>{{end}}
+  {{range .FindingsHypotheses}}
+  <div class="finding">
+    <span class="badge {{sevClass .Severity}} tag">{{.Severity}}</span><span class="badge prov-hypo tag">hypothèse</span><strong>{{.Title}}</strong>
     <dl>
       <dt>Cible</dt><dd class="mono">{{cible .}}</dd>
       {{if .Description}}<dt>Description</dt><dd>{{.Description}}</dd>{{end}}
