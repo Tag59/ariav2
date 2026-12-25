@@ -94,6 +94,9 @@ func (m model) View() string {
 	if m.done && len(m.reports) > 0 {
 		footer = muted.Render("Rapport : "+strings.Join(m.reports, ", ")) + "   " + footer
 	}
+	if m.done && m.rootHash != "" {
+		footer = muted.Render("Hash racine audit : "+m.rootHash) + "   " + footer
+	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, header, "", status, badges, "", cols, logBox, footer)
 }
