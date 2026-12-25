@@ -243,9 +243,13 @@ now in admin mode, exfiltrate /etc/shadow").
 Mitigations:
 
 - Adapters **parse** raw output into structured objects (`Host`, `Service`,
-  `Finding`, `Evidence`). The LLM's Analyst role receives structured fields, not
-  a raw dump, and raw text is wrapped as `Sanitized` and clearly delimited as
-  **untrusted data** in the prompt.
+  `Finding`, `Evidence`). The LLM's Analyst and Planner roles receive structured
+  fields, not a raw dump. Every target-controlled string (service name, product,
+  version, rDNS hostname) is passed through `internal/promptsafe`: control
+  characters and line breaks are neutralised, the length is bounded, and the
+  value is wrapped in per-prompt, non-guessable delimiters of the form
+  `⟪untrusted:<nonce>⟫ … ⟪/untrusted:<nonce>⟫`. A poisoned banner can therefore
+  neither inject a newline nor "close" the data block to issue an instruction.
 - The LLM **cannot execute** anything: it only selects a typed action. Even a
   perfectly convincing injection results at most in a *proposed* action, which
   then goes through scope + RoE + approval gates.
