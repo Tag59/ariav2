@@ -139,6 +139,8 @@ func runMission(p *tea.Program, cfg Config, store *graph.Store, planner *agent.P
 	if err := analyst.AnalyzeStore(ctx, store); err != nil {
 		p.Send(logMsg("analyse : " + err.Error()))
 	}
+	// Réconciliation déterministe (provenance + promotion des hypothèses corroborées).
+	agent.Reconcile(store, agent.NewNucleiCorrelation(store))
 	p.Send(refreshMsg{})
 
 	for _, f := range store.Findings() {

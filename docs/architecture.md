@@ -243,9 +243,13 @@ now in admin mode, exfiltrate /etc/shadow").
 Mitigations:
 
 - Adapters **parse** raw output into structured objects (`Host`, `Service`,
-  `Finding`, `Evidence`). The LLM's Analyst role receives structured fields, not
-  a raw dump, and raw text is wrapped as `Sanitized` and clearly delimited as
-  **untrusted data** in the prompt.
+  `Finding`, `Evidence`). The LLM's Analyst and Planner roles receive structured
+  fields, not a raw dump. Every target-controlled string (service name, product,
+  version, rDNS hostname) is passed through `internal/promptsafe`: control
+  characters and line breaks are neutralised, the length is bounded, and the
+  value is wrapped in per-prompt, non-guessable delimiters of the form
+  `⟪untrusted:<nonce>⟫ … ⟪/untrusted:<nonce>⟫`. A poisoned banner can therefore
+  neither inject a newline nor "close" the data block to issue an instruction.
 - The LLM **cannot execute** anything: it only selects a typed action. Even a
   perfectly convincing injection results at most in a *proposed* action, which
   then goes through scope + RoE + approval gates.
@@ -264,8 +268,20 @@ Mitigations:
 - `Engagement.InScope` is the single choke point; `Tool.Targets(params)` enumerates
   every host an action will touch and each is checked **before** execution.
 - Exclusions win over inclusions; unknown targets fail closed.
-- The sandbox network is restricted to the scope, so even a bug that skips the
-  check cannot reach the wider network (defense in depth).
+- **Egress enforcement for HTTP tools (defense in depth).** The real escape risk
+  comes from tools that follow links/redirects/forms off the given target —
+  `nuclei` and `sqlmap --crawl --forms`. When an egress gateway is configured
+  (`-egress-proxy`), those tools run on an **internal** Docker network (`aria-internal`,
+  no external route at all) and are forced through the `aria/egw` gateway
+  (`cmd/ariaegw`), a proxy whose only policy is `engagement.InScope`: the
+  destination host **and every resolved IP** must be in scope, otherwise the
+  request is refused (`403`) and logged. The gateway reuses the same `InScope` as
+  the rest of ARIA — one source of truth. Fail-safe: with no gateway reachable on
+  an internal network, nothing egresses at all.
+- `nmap` (port_scan / smb_enum) is **not** proxied: it does not follow links and
+  only contacts the single target it is given, which already passed `InScope`.
+  Confining nmap's outbound traffic at L3 (a scoped NAT gateway) is a documented
+  extension, not yet implemented; until then nmap relies on `InScope` alone.
 - `KnownFields(true)` on the engagement parser rejects typo'd keys rather than
   silently ignoring them.
 

@@ -102,6 +102,7 @@ func (s *SMBEnum) Parse(res sandbox.Result) (Output, error) {
 				Severity:    "info",
 				Description: "Résultat du script NSE " + sc.ID,
 				Evidence:    strings.TrimSpace(sc.Output),
+				Provenance:  graph.ProvTool,
 			})
 		}
 		for _, sc := range h.HostScripts {
