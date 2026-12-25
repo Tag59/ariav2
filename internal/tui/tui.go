@@ -230,7 +230,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if s.Status == "refusé" {
 			icon = "✗"
 		}
-		m.logs = appendLog(m.logs, fmt.Sprintf("%s %s %s", icon, s.Action, strings.Join(s.Targets, ",")))
+		ligne := fmt.Sprintf("%s %s", s.Action, strings.Join(s.Targets, ","))
+		if s.Echec() {
+			icon, ligne = "⚠", ligne+" — "+s.Status
+		}
+		m.logs = appendLog(m.logs, icon+" "+ligne)
 
 	case refreshMsg:
 		m.hosts = m.store.Hosts()

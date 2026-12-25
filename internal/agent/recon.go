@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/Tag59/aria/internal/graph"
 	"github.com/Tag59/aria/internal/sandbox"
@@ -17,7 +18,26 @@ type Step struct {
 	Rationale  string
 	ExitCode   int
 	HostsFound int
-	Status     string // "exécuté" ou "refusé" (par l'opérateur / faute d'approbateur)
+	Status     string // "exécuté", "refusé" (opérateur / faute d'approbateur) ou "échec (…)"
+}
+
+const prefixeEchec = "échec"
+
+// Echec indique que l'outil n'est pas allé au bout : l'absence de résultat ne prouve
+// alors rien sur la cible.
+func (s Step) Echec() bool { return strings.HasPrefix(s.Status, prefixeEchec) }
+
+// statutExecution traduit la fin d'un conteneur en statut lisible par l'opérateur.
+func statutExecution(res sandbox.Result) string {
+	switch {
+	case res.TimedOut:
+		return prefixeEchec + " (délai dépassé, résultats partiels)"
+	case res.ExitCode == 137:
+		return prefixeEchec + " (code 137, tué : mémoire insuffisante ?)"
+	case res.ExitCode != 0:
+		return fmt.Sprintf("%s (code %d)", prefixeEchec, res.ExitCode)
+	}
+	return "exécuté"
 }
 
 // RunRecon fait tourner la boucle de reconnaissance : le Planner propose une
@@ -79,7 +99,7 @@ func (p *Planner) RunRecon(ctx context.Context, store *graph.Store, runner sandb
 			Rationale:  d.Rationale,
 			ExitCode:   res.ExitCode,
 			HostsFound: len(out.Hosts),
-			Status:     "exécuté",
+			Status:     statutExecution(res),
 		}
 		steps = append(steps, st)
 		if p.OnStep != nil {

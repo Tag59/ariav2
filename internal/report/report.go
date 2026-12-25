@@ -19,7 +19,7 @@ import (
 type Action struct {
 	Name    string
 	Targets []string
-	Status  string // "exécuté" / "refusé"
+	Status  string // "exécuté" / "refusé" / "échec (…)"
 }
 
 // Model est le modèle de données du rapport, prêt à être rendu.

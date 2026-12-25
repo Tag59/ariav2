@@ -14,6 +14,10 @@ import (
 
 const imageNucleiParDefaut = "aria/nuclei:latest"
 
+// memoireNuclei : charger les templates demande environ 1 Go. Avec les 512 Mo par
+// défaut du bac à sable, nuclei est tué avant d'avoir produit un résultat.
+const memoireNuclei = "2g"
+
 // NucleiScan est l'adapter nuclei : un scanner de vulnérabilités web à base de
 // templates. Il vise un service HTTP unique et renvoie des findings.
 //
@@ -131,6 +135,7 @@ func (n *NucleiScan) Prepare(params map[string]any) (Invocation, error) {
 			Argv:    argv,
 			Env:     env,
 			Network: n.net,
+			Memory:  memoireNuclei,
 			Timeout: 10 * time.Minute,
 		},
 	}

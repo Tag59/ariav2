@@ -3,6 +3,8 @@ package sandbox
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -95,12 +97,34 @@ func (r *DockerRunner) Available(ctx context.Context) error {
 	return nil
 }
 
+// RequireInternalNetwork vérifie que le réseau Docker name existe et qu'il est
+// « internal » (aucune route vers l'extérieur). C'est ce qui rend la passerelle
+// d'egress obligatoire : sur un réseau ordinaire, un outil pourrait l'ignorer.
+func (r *DockerRunner) RequireInternalNetwork(ctx context.Context, name string) error {
+	cmd := exec.CommandContext(ctx, r.cfg.Binary, "network", "inspect", "--format", "{{.Internal}}", name)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("sandbox : réseau %q introuvable : %v : %s", name, err, strings.TrimSpace(stderr.String()))
+	}
+	if strings.TrimSpace(stdout.String()) != "true" {
+		return fmt.Errorf("sandbox : le réseau %q n'est pas interne (docker network create --internal), il ne confine pas les outils", name)
+	}
+	return nil
+}
+
 // Run exécute spec dans un conteneur durci.
 func (r *DockerRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	args, err := r.buildArgs(spec)
 	if err != nil {
 		return Result{}, err
 	}
+	name, err := nomConteneur()
+	if err != nil {
+		return Result{}, err
+	}
+	args = append([]string{args[0], "--name", name}, args[1:]...)
 
 	timeout := spec.Timeout
 	if timeout <= 0 {
@@ -117,6 +141,13 @@ func (r *DockerRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	start := time.Now()
 	runErr := cmd.Run()
 	dur := time.Since(start)
+	if runCtx.Err() != nil {
+		// Délai ou annulation : seul le client docker est tué, le conteneur continuerait
+		// à solliciter la cible. On le supprime, avec un contexte encore valide.
+		if err := r.supprimer(name); err != nil {
+			return Result{}, err
+		}
+	}
 
 	res := Result{
 		Stdout:   stdout.Bytes(),
@@ -143,6 +174,26 @@ func (r *DockerRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	}
 	res.ExitCode = 0
 	return res, nil
+}
+
+// nomConteneur génère un nom unique, qui permet de supprimer le conteneur au délai.
+func nomConteneur() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("sandbox : nom de conteneur : %w", err)
+	}
+	return "aria-run-" + hex.EncodeToString(b), nil
+}
+
+// supprimer arrête et retire un conteneur ; il est normal qu'il ait déjà disparu.
+func (r *DockerRunner) supprimer(name string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, r.cfg.Binary, "rm", "-f", name).CombinedOutput()
+	if err != nil && !strings.Contains(strings.ToLower(string(out)), "no such container") {
+		return fmt.Errorf("sandbox : le conteneur %s tourne peut-être encore : %v : %s", name, err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // buildArgs construit le vecteur d'arguments `docker run ...` durci pour spec, en
@@ -181,8 +232,12 @@ func (r *DockerRunner) buildArgs(spec Spec) ([]string, error) {
 	)
 
 	// Limites de ressources.
+	memory := r.cfg.Memory
+	if spec.Memory != "" {
+		memory = spec.Memory
+	}
 	args = append(args,
-		"--memory", r.cfg.Memory,
+		"--memory", memory,
 		"--cpus", r.cfg.CPUs,
 		"--pids-limit", fmt.Sprintf("%d", r.cfg.PidsLimit),
 	)

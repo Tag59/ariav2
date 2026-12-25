@@ -50,6 +50,7 @@ func main() {
 	verifyAudit := flag.String("verify-audit", "", "vérifie l'intégrité (chaînage par hachage) d'un journal d'audit JSONL, puis quitte")
 	root := flag.String("root", "", "hash racine attendu pour -verify-audit (ancre hors-bande, optionnel)")
 	egressProxy := flag.String("egress-proxy", "", "URL de la passerelle d'egress scopée (ex. http://aria-egw:8888) ; les outils HTTP (nuclei, sqlmap) sortent par elle")
+	egressNetwork := flag.String("egress-network", "aria-internal", "réseau Docker interne où tournent les outils HTTP quand -egress-proxy est fourni ; nmap reste sur -network")
 	flag.Parse()
 
 	// Mode hors ligne : vérifier l'intégrité d'un journal d'audit (ne nécessite pas
@@ -78,7 +79,7 @@ func main() {
 
 	// Mode TUI : interface terminal (ne pas polluer l'écran avant l'altscreen).
 	if *tuiMode {
-		if err := lancerTUI(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
+		if err := lancerTUI(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *egressNetwork, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
 			fmt.Fprintf(os.Stderr, "aria : %v\n", err)
 			os.Exit(1)
 		}
@@ -95,7 +96,7 @@ func main() {
 
 	// Mode 2 : boucle de reconnaissance.
 	if *recon {
-		if err := lancerRecon(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
+		if err := lancerRecon(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *egressNetwork, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
 			fmt.Fprintf(os.Stderr, "aria : %v\n", err)
 			os.Exit(1)
 		}
@@ -156,25 +157,48 @@ func verifierCible(eng *engagement.Engagement, cible string) {
 	}
 }
 
+// politiquesReseau choisit le réseau de chaque famille d'outils. nmap doit joindre
+// la cible en direct (-network). Les outils HTTP font de même sans passerelle ; avec
+// une passerelle, ils tournent sur egressNetwork, d'où elle est la seule issue.
+func politiquesReseau(network, egressProxy, egressNetwork string) (scan, web sandbox.NetworkPolicy, err error) {
+	scan = sandbox.NetworkPolicy{Mode: sandbox.NetNone}
+	if network != "" {
+		scan = sandbox.NetworkPolicy{Mode: sandbox.NetIsolated, NetworkName: network}
+	}
+	if egressProxy == "" {
+		return scan, scan, nil
+	}
+	egressNetwork = strings.TrimSpace(egressNetwork)
+	if egressNetwork == "" || egressNetwork == network {
+		return scan, scan, fmt.Errorf("-egress-proxy exige un -egress-network interne, distinct de -network (reçu %q)", egressNetwork)
+	}
+	return scan, sandbox.NetworkPolicy{Mode: sandbox.NetIsolated, NetworkName: egressNetwork}, nil
+}
+
 // construireExecution bâtit le runner (bac à sable Docker) et le registre d'outils
 // à partir des options. Partagé par le mode CLI et le mode TUI.
-func construireExecution(ctx context.Context, network, image, nucleiImage, sqlmapImage, egressProxy string) (sandbox.Runner, *tools.Registry, error) {
-	netPol := sandbox.NetworkPolicy{Mode: sandbox.NetNone}
-	if network != "" {
-		netPol = sandbox.NetworkPolicy{Mode: sandbox.NetIsolated, NetworkName: network}
+func construireExecution(ctx context.Context, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork string) (sandbox.Runner, *tools.Registry, error) {
+	netScan, netHTTP, err := politiquesReseau(network, egressProxy, egressNetwork)
+	if err != nil {
+		return nil, nil, err
 	}
-	runner, err := sandbox.NewDockerRunner(sandbox.DockerConfig{DefaultNetwork: netPol})
+	runner, err := sandbox.NewDockerRunner(sandbox.DockerConfig{DefaultNetwork: netScan})
 	if err != nil {
 		return nil, nil, err
 	}
 	if err := runner.Available(ctx); err != nil {
 		return nil, nil, fmt.Errorf("Docker requis : %w", err)
 	}
+	if egressProxy != "" {
+		if err := runner.RequireInternalNetwork(ctx, netHTTP.NetworkName); err != nil {
+			return nil, nil, err
+		}
+	}
 
 	// Outils HTTP (nuclei, sqlmap) : s'ils sont forcés par une passerelle d'egress
 	// scopée, ils ne peuvent sortir que vers le périmètre autorisé.
-	nuclei := tools.NewNucleiScan(nucleiImage, netPol)
-	sqli := tools.NewSQLiProbe(sqlmapImage, netPol)
+	nuclei := tools.NewNucleiScan(nucleiImage, netHTTP)
+	sqli := tools.NewSQLiProbe(sqlmapImage, netHTTP)
 	if egressProxy != "" {
 		nuclei.SetEgressProxy(egressProxy)
 		sqli.SetEgressProxy(egressProxy)
@@ -182,9 +206,9 @@ func construireExecution(ctx context.Context, network, image, nucleiImage, sqlma
 
 	reg := tools.NewRegistry()
 	for _, t := range []tools.Tool{
-		tools.NewPortScan(image, netPol),
+		tools.NewPortScan(image, netScan),
 		nuclei,
-		tools.NewSMBEnum(image, netPol),
+		tools.NewSMBEnum(image, netScan),
 		sqli,
 	} {
 		if err := reg.Register(t); err != nil {
@@ -195,8 +219,8 @@ func construireExecution(ctx context.Context, network, image, nucleiImage, sqlma
 }
 
 // lancerTUI lance la mission dans l'interface terminal.
-func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
-	runner, reg, err := construireExecution(context.Background(), network, image, nucleiImage, sqlmapImage, egressProxy)
+func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
+	runner, reg, err := construireExecution(context.Background(), network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork)
 	if err != nil {
 		return err
 	}
@@ -215,7 +239,7 @@ func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, s
 }
 
 // lancerRecon assemble tous les composants et exécute la boucle recon + analyse.
-func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
+func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
 	ctx := context.Background()
 
 	if network == "" {
@@ -223,7 +247,7 @@ func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage,
 	} else if egressProxy == "" {
 		fmt.Println("\n⚠ -network fourni sans -egress-proxy : la sortie des outils HTTP n'est pas confinée au périmètre au niveau réseau (seul InScope protège). Voir docs/architecture.md §5.4.")
 	}
-	runner, reg, err := construireExecution(ctx, network, image, nucleiImage, sqlmapImage, egressProxy)
+	runner, reg, err := construireExecution(ctx, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork)
 	if err != nil {
 		return err
 	}
@@ -396,6 +420,8 @@ func profilerPlanifierExecuter(ctx context.Context, store *graph.Store, eng *eng
 		for _, s := range steps {
 			if s.Status == "refusé" {
 				fmt.Printf("        ✗ %s %v — refusé (non approuvé)\n", s.Action, s.Targets)
+			} else if s.Echec() {
+				fmt.Printf("        ⚠ %s %v — %s\n", s.Action, s.Targets, s.Status)
 			} else {
 				fmt.Printf("        ✓ %s %v (exit %d)\n", s.Action, s.Targets, s.ExitCode)
 			}
