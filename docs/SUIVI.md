@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-25 (lots P0 et P1 mergés sur `main`).
+Dernière mise à jour : 2026-12-26 (egress vérifié avec les images réelles, branche `p1-egress-reel`).
 
 ## État courant
 
@@ -45,15 +45,45 @@ et pointe la première rupture ; le **hash racine** est affiché en fin de missi
 `aria -verify-audit <fichier> [-root <hash>]`. Garantie assumée : *tamper-evident*,
 pas *tamper-proof*. Développé en TDD, `-race` vert.
 
+### Spike egress réel (branche `p1-egress-reel`)
+
+Le P0-2 n'avait été testé qu'en unitaire. Avec les images réelles, la configuration
+documentée ne fonctionnait pas. Constats et corrections :
+
+- **Passerelle sans route vers la cible** (502 sur une cible autorisée) : elle n'était
+  pas sur `aria-lab`, et compose ne créait pas `aria-internal`. Service `egw` ajouté
+  sous `--profile egress`, attaché aux deux réseaux.
+- **nmap aveugle avec l'egress activé** : un seul `-network` pour tous les outils.
+  Nouveau flag `-egress-network` pour les outils HTTP ; ARIA refuse de démarrer si ce
+  réseau n'est pas `internal`.
+- **DNS rebinding** : le proxy vérifiait une IP puis se connectait par nom. Il se
+  connecte maintenant à l'IP vérifiée.
+- **nuclei tué par manque de mémoire** (512 Mo, avec ou sans proxy) et affiché
+  « exécuté » : limite de 2 Go pour nuclei, et statut « échec (…) » dans la CLI, la
+  TUI, le rapport et l'audit dès qu'un outil ne va pas au bout.
+- **Conteneur survivant au délai** : seul le client Docker était tué. Le runner
+  supprime maintenant le conteneur.
+
+Mesure (serveur autorisé redirigeant vers un canari hors périmètre, 90 s max) :
+
+| Outil  | Requêtes au canari sans passerelle | avec passerelle |
+|--------|-----------------------------------:|----------------:|
+| sqlmap | 23 530 | 0 (12 303 refus) |
+| nuclei | 155    | 0 (82 refus)     |
+
+Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
+
 ## En cours
 
-- (rien) — les lots P0 et P1 sont mergés sur `main` ; CI verte.
+- PR `p1-egress-reel` à relire et merger.
 
 ## À faire (feuille de route)
 
 ### Court terme
-- [ ] Spike runtime egress : confirmer que nuclei (`-proxy`) et sqlmap (`--proxy`)
-      honorent bien le proxy, redirections comprises, avec les images réelles.
+- [x] Spike runtime egress : nuclei (`-proxy`) et sqlmap (`--proxy`) honorent le
+      proxy, redirections comprises, avec les images réelles.
+- [ ] Les engagements d'exemple expirent le 2026-12-31 : ARIA refusera de démarrer
+      la démo à partir du 2027-01-01.
 
 ### P1 — Intégrité / robustesse
 - [x] Chaînage par hachage du journal d'audit pour détecter toute altération a
@@ -62,7 +92,7 @@ pas *tamper-proof*. Développé en TDD, `-race` vert.
       sur correspondance réelle, pas seulement corrélation nuclei).
 
 ### P2 — Capacités
-- [ ] `sqli_probe` générique (ne plus cibler Juice Shop en dur).
+- [x] `sqli_probe` générique (découverte par crawl ; déjà en place dans le playbook).
 - [ ] Confinement L3 de l'egress de nmap (passerelle NAT scopée).
 
 ### P3 — Présentation / outillage
@@ -74,6 +104,8 @@ pas *tamper-proof*. Développé en TDD, `-race` vert.
 
 ## Décisions notables
 
+- Test d'egress réel hors CI, sur variable d'environnement : il demande les images
+  nuclei/sqlmap et environ deux minutes.
 - Vérification CVE : approche **hybride** (réconciliateur léger + interface
   `Verifier` extensible) plutôt qu'une base CVE lourde d'emblée.
 - Egress : **passerelle proxy scopée** réutilisant `InScope` + doc honnête, plutôt

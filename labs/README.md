@@ -11,8 +11,12 @@ production.
 
 ```bash
 docker compose -f labs/docker-compose.yml up -d      # démarre Juice Shop
-docker compose -f labs/docker-compose.yml down       # arrête et nettoie
+docker compose -f labs/docker-compose.yml --profile egress down   # arrête et nettoie
 ```
+
+Si 172.28.0.0/24 est déjà utilisé sur ta machine, définis `ARIA_LAB_SUBNET` et
+`ARIA_LAB_IP`, puis reporte l'IP dans l'engagement. L'option `--profile egress`
+démarre aussi la passerelle d'egress (voir l'en-tête du fichier compose).
 
 La cible est visible sur http://127.0.0.1:3000 pendant la démo.
 
