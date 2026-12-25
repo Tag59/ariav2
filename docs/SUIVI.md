@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (egress vérifié avec les images réelles, PR #3 mergée).
+Dernière mise à jour : 2026-12-26 (egress réel et base CVE hors ligne, PR #3 et #4 mergées).
 
 ## État courant
 
@@ -73,7 +73,7 @@ Mesure (serveur autorisé redirigeant vers un canari hors périmètre, 90 s max)
 
 Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
-### Base CVE hors ligne (branche `p1-base-cve`)
+### Base CVE hors ligne (branche `p1-base-cve`, PR #4)
 
 - `internal/cvedb` : base locale (JSONL compressé), comparaison de versions,
   import des flux NVD 2.0 ; `cmd/ariacve` la construit ; option `-cve-db`.
@@ -90,7 +90,7 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
 ## En cours
 
-- PR `p1-base-cve` à relire et merger.
+- (rien) — PR #1 à #4 mergées sur `main`.
 
 ## À faire (feuille de route)
 
