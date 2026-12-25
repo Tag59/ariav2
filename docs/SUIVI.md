@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (egress vérifié avec les images réelles, branche `p1-egress-reel`).
+Dernière mise à jour : 2026-12-26 (egress vérifié avec les images réelles, PR #3 mergée).
 
 ## État courant
 
@@ -45,7 +45,7 @@ et pointe la première rupture ; le **hash racine** est affiché en fin de missi
 `aria -verify-audit <fichier> [-root <hash>]`. Garantie assumée : *tamper-evident*,
 pas *tamper-proof*. Développé en TDD, `-race` vert.
 
-### Spike egress réel (branche `p1-egress-reel`)
+### Spike egress réel (branche `p1-egress-reel`, PR #3)
 
 Le P0-2 n'avait été testé qu'en unitaire. Avec les images réelles, la configuration
 documentée ne fonctionnait pas. Constats et corrections :
@@ -75,7 +75,7 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
 ## En cours
 
-- PR `p1-egress-reel` à relire et merger.
+- Base CVE hors ligne (branche `p1-base-cve`).
 
 ## À faire (feuille de route)
 
