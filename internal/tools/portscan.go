@@ -176,6 +176,8 @@ func (p *PortScan) Parse(res sandbox.Result) (Output, error) {
 				Name:     nomService(port.Service),
 				Product:  port.Service.Product,
 				Version:  port.Service.Version,
+				Extra:    port.Service.ExtraInfo,
+				CPEs:     port.Service.CPEs,
 			})
 		}
 		out.Hosts = append(out.Hosts, host)
@@ -313,8 +315,10 @@ type nmapState struct {
 }
 
 type nmapService struct {
-	Name      string `xml:"name,attr"`
-	Product   string `xml:"product,attr"`
-	Version   string `xml:"version,attr"`
-	ServiceFP string `xml:"servicefp,attr"` // empreinte brute quand -sV n'a pas su classer
+	Name      string   `xml:"name,attr"`
+	Product   string   `xml:"product,attr"`
+	Version   string   `xml:"version,attr"`
+	ExtraInfo string   `xml:"extrainfo,attr"`
+	CPEs      []string `xml:"cpe"`
+	ServiceFP string   `xml:"servicefp,attr"` // empreinte brute quand -sV n'a pas su classer
 }

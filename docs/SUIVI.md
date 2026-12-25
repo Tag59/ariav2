@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (egress vérifié avec les images réelles, branche `p1-egress-reel`).
+Dernière mise à jour : 2026-12-26 (egress vérifié avec les images réelles, PR #3 mergée).
 
 ## État courant
 
@@ -45,7 +45,7 @@ et pointe la première rupture ; le **hash racine** est affiché en fin de missi
 `aria -verify-audit <fichier> [-root <hash>]`. Garantie assumée : *tamper-evident*,
 pas *tamper-proof*. Développé en TDD, `-race` vert.
 
-### Spike egress réel (branche `p1-egress-reel`)
+### Spike egress réel (branche `p1-egress-reel`, PR #3)
 
 Le P0-2 n'avait été testé qu'en unitaire. Avec les images réelles, la configuration
 documentée ne fonctionnait pas. Constats et corrections :
@@ -73,9 +73,24 @@ Mesure (serveur autorisé redirigeant vers un canari hors périmètre, 90 s max)
 
 Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
+### Base CVE hors ligne (branche `p1-base-cve`)
+
+- `internal/cvedb` : base locale (JSONL compressé), comparaison de versions,
+  import des flux NVD 2.0 ; `cmd/ariacve` la construit ; option `-cve-db`.
+- Correspondance par CPE : nmap les fournissait, ARIA les conserve désormais. Alias
+  pour les noms qui diffèrent (`igor_sysoev:nginx` chez nmap, `f5:nginx` au NVD).
+- Prudence : version illisible, paquet de distribution ou fiche conditionnelle ⇒
+  l'hypothèse n'est pas promue.
+- Flux NVD 2021 complet : 11 573 CVE exploitables sur 22 626 non rejetées (le reste :
+  surtout matériel, systèmes ou conditions que la version ne tranche pas). Base de
+  280 Ko construite en 0,5 s. 18 cas connus sur 18 corrects, version touchée et version
+  corrigée. Rejouer : `ARIA_CVE_DB=$PWD/data/cve.jsonl.gz go test ./internal/cvedb -run
+  BaseReelle -v`.
+- Fusion des doublons corrigée : le même titre sur deux ports restait un seul finding.
+
 ## En cours
 
-- PR `p1-egress-reel` à relire et merger.
+- PR `p1-base-cve` à relire et merger.
 
 ## À faire (feuille de route)
 
@@ -91,8 +106,9 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 ### P1 — Intégrité / robustesse
 - [x] Chaînage par hachage du journal d'audit pour détecter toute altération a
       posteriori. *(fait, PR #2)*
-- [ ] Base CVE offline branchée sur l'interface `Verifier` (promotion « verified »
+- [x] Base CVE offline branchée sur l'interface `Verifier` (promotion « verified »
       sur correspondance réelle, pas seulement corrélation nuclei).
+- [x] Base essayée sur le flux NVD 2021 complet.
 
 ### P2 — Capacités
 - [x] `sqli_probe` générique (découverte par crawl ; déjà en place dans le playbook).
@@ -107,6 +123,9 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
 ## Décisions notables
 
+- Base CVE : un logiciel empaqueté par une distribution n'est jamais « vérifié » par sa
+  version, car les correctifs y sont rétroportés. On préfère rater une corroboration
+  qu'en affirmer une fausse.
 - Test d'egress réel hors CI, sur variable d'environnement : il demande les images
   nuclei/sqlmap et environ deux minutes.
 - Vérification CVE : approche **hybride** (réconciliateur léger + interface

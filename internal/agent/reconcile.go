@@ -29,10 +29,14 @@ func extractCVEs(ss ...string) []string {
 	return out
 }
 
+// cvesDe renvoie les CVE cités par un finding (titre et références).
+func cvesDe(f graph.Finding) []string {
+	return extractCVEs(append([]string{f.Title}, f.Refs...)...)
+}
+
 // Verifier corrobore (ou non) un finding hypothèse à partir d'un signal
-// déterministe. L'implémentation livrée corrèle avec les findings outils (nuclei) ;
-// un vérificateur adossé à une base CVE offline pourra s'ajouter plus tard sans
-// toucher à Reconcile (point d'extension vers l'option « base CVE complète »).
+// déterministe. Deux implémentations : la corrélation avec les findings outils
+// (nuclei) et la base CVE hors ligne (cvebase.go).
 type Verifier interface {
 	Verify(h graph.Host, f graph.Finding) (bool, string)
 }
@@ -51,7 +55,7 @@ func NewNucleiCorrelation(store *graph.Store) Verifier {
 		if f.Provenance != graph.ProvTool {
 			continue
 		}
-		for _, cve := range extractCVEs(append([]string{f.Title}, f.Refs...)...) {
+		for _, cve := range cvesDe(f) {
 			if idx[f.Host] == nil {
 				idx[f.Host] = map[string]bool{}
 			}
@@ -69,7 +73,7 @@ func (n *nucleiCorrelation) Verify(_ graph.Host, f graph.Finding) (bool, string)
 	if known == nil {
 		return false, ""
 	}
-	for _, cve := range extractCVEs(append([]string{f.Title}, f.Refs...)...) {
+	for _, cve := range cvesDe(f) {
 		if known[cve] {
 			return true, "nuclei"
 		}
@@ -133,23 +137,29 @@ var rangProvenance = map[string]int{
 	graph.ProvHypothesis: 1,
 }
 
-// fusionnerDoublons regroupe les findings par hôte + titre normalisé ; pour chaque
-// groupe, il garde le plus fort et unit les références.
+// fusionnerDoublons regroupe les findings de même hôte, même titre normalisé et même
+// port (un port 0, non renseigné, s'accorde avec tout port) ; pour chaque groupe, il
+// garde le plus fort et unit les références.
 func fusionnerDoublons(fs []graph.Finding) []graph.Finding {
-	pos := map[string]int{}
+	pos := map[string][]int{} // hôte + titre -> indices dans out
 	var out []graph.Finding
+suivant:
 	for _, f := range fs {
 		key := f.Host + "|" + normTitle(f.Title)
-		if j, ok := pos[key]; ok {
-			if rangProvenance[f.Provenance] > rangProvenance[out[j].Provenance] {
-				f.Refs = unionRefs(out[j].Refs, f.Refs)
-				out[j] = f
-			} else {
-				out[j].Refs = unionRefs(out[j].Refs, f.Refs)
+		for _, j := range pos[key] {
+			garde := out[j]
+			if garde.Port != f.Port && garde.Port != 0 && f.Port != 0 {
+				continue
 			}
-			continue
+			refs, port := unionRefs(garde.Refs, f.Refs), max(garde.Port, f.Port)
+			if rangProvenance[f.Provenance] > rangProvenance[garde.Provenance] {
+				garde = f
+			}
+			garde.Refs, garde.Port = refs, port
+			out[j] = garde
+			continue suivant
 		}
-		pos[key] = len(out)
+		pos[key] = append(pos[key], len(out))
 		out = append(out, f)
 	}
 	return out

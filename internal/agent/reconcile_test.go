@@ -78,3 +78,24 @@ func TestReconcile_HypotheseSansCorrelationReste(t *testing.T) {
 		t.Fatalf("hypothèse promue à tort : %+v", st.Findings()[0])
 	}
 }
+
+// Le même titre sur deux ports désigne deux services : aucun ne doit disparaître.
+// Un port non renseigné (0) reste rattachable à un finding existant.
+func TestReconcile_NeFusionnePasDeuxPorts(t *testing.T) {
+	st := graph.NewStore()
+	st.MergeFindings([]graph.Finding{
+		{Host: "10.0.0.1", Port: 80, Title: "nginx", Severity: "high", Provenance: graph.ProvTool},
+		{Host: "10.0.0.1", Port: 8443, Title: "nginx", Severity: "high", Provenance: graph.ProvHypothesis},
+		{Host: "10.0.0.1", Port: 0, Title: "nginx", Severity: "high", Provenance: graph.ProvHypothesis},
+	})
+	Reconcile(st)
+	fs := st.Findings()
+	if len(fs) != 2 {
+		t.Fatalf("attendu 2 findings (80 et 8443), obtenu %+v", fs)
+	}
+	for _, f := range fs {
+		if f.Port == 0 {
+			t.Errorf("port perdu : %+v", f)
+		}
+	}
+}

@@ -23,6 +23,10 @@ type Service struct {
 	Name     string // nom du service (ex. "http"), si détecté
 	Product  string // logiciel (ex. "nginx"), si détecté
 	Version  string // version (ex. "1.18.0"), si détectée
+	Extra    string // complément donné par l'outil (ex. "Ubuntu Linux; protocol 2.0")
+	// CPEs liste les identifiants normalisés (ex. "cpe:/a:igor_sysoev:nginx:1.18.0"),
+	// utilisés pour interroger la base CVE.
+	CPEs []string
 }
 
 // Provenance indique d'où vient un finding et quel crédit lui accorder.

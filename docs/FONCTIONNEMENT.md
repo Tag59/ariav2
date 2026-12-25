@@ -401,7 +401,7 @@ une action — qui échouera ensuite aux étapes 3-4.
   hôtes/services, profils et findings. `-report <dir>` écrit le rapport.
 - `-tui` : même mission dans l'interface terminal.
   Options : `-model`, `-network`, `-image`, `-nuclei-image`, `-sqlmap-image`,
-  `-egress-proxy`, `-egress-network`, `-max-steps`, `-playbooks`, `-report`.
+  `-egress-proxy`, `-egress-network`, `-cve-db`, `-max-steps`, `-playbooks`, `-report`.
 
 ### 6.12 `eval` / `ariabench` — banc d'évaluation
 
@@ -555,6 +555,25 @@ par `InScope`) ; le confinement L3 de nmap reste une extension documentée.
 valide le format des CVE et **promeut une hypothèse en « vérifié » seulement si un
 outil la corrobore** ; le rapport sépare « Findings vérifiés » et « Hypothèses à
 confirmer ». Les hypothèses de l'Analyst ne sont plus présentées comme des faits.
+
+**Base CVE hors ligne (optionnelle).** `-cve-db <fichier>` corrobore une hypothèse
+quand la CVE citée touche la version exacte du service, d'après les CPE relevés par
+nmap et les données du NVD. La base se construit une fois, hors mission ; ARIA ne fait
+aucun appel réseau pour l'interroger.
+
+```bash
+# Un flux par année (environ 17 Mo compressés pour 2021)
+mkdir -p data && curl -fL -o data/nvdcve-2.0-2021.json.gz \
+  https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-2021.json.gz
+go run ./cmd/ariacve -out data/cve.jsonl.gz data/nvdcve-2.0-*.json.gz
+go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon -network aria-lab \
+  -cve-db data/cve.jsonl.gz
+```
+
+Dans le doute, le finding reste une hypothèse : version inconnue ou illisible, paquet
+de distribution (Ubuntu, Debian… rétroportent les correctifs sans changer la version),
+fiche NVD conditionnée à une plateforme ou sans borne haute. « Vérifié » signifie ici
+« version touchée », pas « exploitable » : le rapport le précise.
 
 **Anti-injection renforcé (nouveau).** Toute donnée issue de la cible insérée dans
 un prompt (versions, bannières, noms d'hôte rDNS) passe par `internal/promptsafe` :

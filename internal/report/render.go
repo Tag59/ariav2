@@ -66,7 +66,7 @@ func Markdown(m Model) string {
 	// Findings, scindés par provenance : les corroborés d'abord, les hypothèses
 	// (non vérifiées) ensuite, pour ne jamais faire passer une hypothèse pour un fait.
 	b.WriteString("## Findings vérifiés\n\n")
-	b.WriteString("> Corroborés par un outil déterministe ou par corrélation.\n\n")
+	b.WriteString("> Corroborés par un outil, ou par la version exacte du service (base CVE). Une version touchée n'est pas une preuve d'exploitabilité.\n\n")
 	if len(m.FindingsVerifies) == 0 {
 		b.WriteString("Aucun finding vérifié.\n\n")
 	}
