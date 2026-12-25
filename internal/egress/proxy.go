@@ -131,6 +131,7 @@ func (p *proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	copyHeaders(outReq.Header, r.Header)
+	outReq.ContentLength = r.ContentLength // sinon le corps repart en « chunked »
 	resp, err := p.transport.RoundTrip(outReq)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("egress : upstream injoignable : %v", err), http.StatusBadGateway)

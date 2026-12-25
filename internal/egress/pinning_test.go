@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/Tag59/aria/internal/egress"
@@ -75,5 +76,36 @@ func TestProxy_ConnectSeConnecteALIPVerifiee(t *testing.T) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("attendu 200, obtenu %d", resp.StatusCode)
+	}
+}
+
+// Un corps de taille connue doit arriver avec son Content-Length : le relayer en
+// « chunked » fausserait les tests d'injection sur les serveurs qui le refusent.
+func TestProxy_ConserveContentLength(t *testing.T) {
+	eng, err := engagement.ParseAndValidate([]byte(`
+name: t
+authorization: {reference: r, authorized_by: a, signed: true, valid_from: "2026-01-01", valid_until: "2026-12-31"}
+scope: {in: ["127.0.0.1"]}
+rules_of_engagement: {allowed_categories: [recon]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cible := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%d %v", r.ContentLength, r.TransferEncoding)
+	}))
+	defer cible.Close()
+	px := httptest.NewServer(egress.NewProxy(eng, nil))
+	defer px.Close()
+	proxyURL, _ := url.Parse(px.URL)
+
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
+	resp, err := client.Post(cible.URL, "text/plain", strings.NewReader("abc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if corps, _ := io.ReadAll(resp.Body); string(corps) != "3 []" {
+		t.Fatalf("obtenu %q", corps)
 	}
 }

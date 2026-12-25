@@ -68,8 +68,8 @@ Mesure (serveur autorisé redirigeant vers un canari hors périmètre, 90 s max)
 
 | Outil  | Requêtes au canari sans passerelle | avec passerelle |
 |--------|-----------------------------------:|----------------:|
-| sqlmap | 23 530 | 0 (12 303 refus) |
-| nuclei | 155    | 0 (82 refus)     |
+| sqlmap | 23 963 | 0 (12 303 refus) |
+| nuclei | 143    | 0 (82 refus)     |
 
 Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
@@ -80,6 +80,10 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 ## À faire (feuille de route)
 
 ### Court terme
+- [ ] nuclei derrière la passerelle : le scan complet marque de longues pauses côté
+      nuclei (la passerelle ne reçoit alors aucune requête) et peut dépasser le délai
+      de 10 min. ARIA l'affiche en « échec (délai dépassé, résultats partiels) » et
+      garde les findings. Pistes : épingler une version de nuclei, réduire les tags.
 - [x] Spike runtime egress : nuclei (`-proxy`) et sqlmap (`--proxy`) honorent le
       proxy, redirections comprises, avec les images réelles.
 - [ ] Les engagements d'exemple expirent le 2026-12-31 : ARIA refusera de démarrer
