@@ -213,6 +213,9 @@ func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage,
 		j.Errorf("analyse : %v", err)
 		return fmt.Errorf("analyse : %w", err)
 	}
+	// Réconciliation déterministe : étiquette la provenance et promeut les
+	// hypothèses corroborées par un outil (hors LLM).
+	agent.Reconcile(store, agent.NewNucleiCorrelation(store))
 
 	for _, f := range store.Findings() {
 		j.Finding(f)

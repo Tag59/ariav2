@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/Tag59/aria/internal/graph"
 )
 
 // JSON exporte le modèle en JSON indenté (pour exploitation par d'autres outils).
@@ -61,34 +63,24 @@ func Markdown(m Model) string {
 		b.WriteString("\n")
 	}
 
-	// Findings.
-	b.WriteString("## Vulnérabilités candidates\n\n")
-	if len(m.Findings) == 0 {
-		b.WriteString("Aucun finding.\n\n")
+	// Findings, scindés par provenance : les corroborés d'abord, les hypothèses
+	// (non vérifiées) ensuite, pour ne jamais faire passer une hypothèse pour un fait.
+	b.WriteString("## Findings vérifiés\n\n")
+	b.WriteString("> Corroborés par un outil déterministe ou par corrélation.\n\n")
+	if len(m.FindingsVerifies) == 0 {
+		b.WriteString("Aucun finding vérifié.\n\n")
 	}
-	for _, f := range m.Findings {
-		fmt.Fprintf(&b, "### [%s] %s\n\n", strings.ToUpper(f.Severity), f.Title)
-		cible := f.Host
-		if f.Port != 0 {
-			cible = fmt.Sprintf("%s:%d", f.Host, f.Port)
-		}
-		fmt.Fprintf(&b, "- Cible : %s\n", cible)
-		if f.Description != "" {
-			fmt.Fprintf(&b, "- Description : %s\n", f.Description)
-		}
-		if f.Evidence != "" {
-			fmt.Fprintf(&b, "- Preuve : %s\n", f.Evidence)
-		}
-		if f.Impact != "" {
-			fmt.Fprintf(&b, "- Impact : %s\n", f.Impact)
-		}
-		if f.Remediation != "" {
-			fmt.Fprintf(&b, "- Remédiation : %s\n", f.Remediation)
-		}
-		if len(f.Refs) > 0 {
-			fmt.Fprintf(&b, "- Références : %s\n", strings.Join(f.Refs, ", "))
-		}
-		b.WriteString("\n")
+	for _, f := range m.FindingsVerifies {
+		markdownFinding(&b, f)
+	}
+
+	b.WriteString("## Hypothèses à confirmer (non vérifiées)\n\n")
+	b.WriteString("> Proposées par l'analyse (LLM) à partir des versions/bannières ; à valider par l'opérateur.\n\n")
+	if len(m.FindingsHypotheses) == 0 {
+		b.WriteString("Aucune hypothèse.\n\n")
+	}
+	for _, f := range m.FindingsHypotheses {
+		markdownFinding(&b, f)
 	}
 
 	// Journal des actions.
@@ -102,4 +94,33 @@ func Markdown(m Model) string {
 	}
 
 	return b.String()
+}
+
+// markdownFinding rend un finding en Markdown (bloc de section + détails).
+func markdownFinding(b *strings.Builder, f graph.Finding) {
+	fmt.Fprintf(b, "### [%s] %s\n\n", strings.ToUpper(f.Severity), f.Title)
+	cible := f.Host
+	if f.Port != 0 {
+		cible = fmt.Sprintf("%s:%d", f.Host, f.Port)
+	}
+	fmt.Fprintf(b, "- Cible : %s\n", cible)
+	if f.VerifiedBy != "" {
+		fmt.Fprintf(b, "- Vérifié par : %s\n", f.VerifiedBy)
+	}
+	if f.Description != "" {
+		fmt.Fprintf(b, "- Description : %s\n", f.Description)
+	}
+	if f.Evidence != "" {
+		fmt.Fprintf(b, "- Preuve : %s\n", f.Evidence)
+	}
+	if f.Impact != "" {
+		fmt.Fprintf(b, "- Impact : %s\n", f.Impact)
+	}
+	if f.Remediation != "" {
+		fmt.Fprintf(b, "- Remédiation : %s\n", f.Remediation)
+	}
+	if len(f.Refs) > 0 {
+		fmt.Fprintf(b, "- Références : %s\n", strings.Join(f.Refs, ", "))
+	}
+	b.WriteString("\n")
 }
