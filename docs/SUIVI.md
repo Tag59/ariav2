@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-25.
+Dernière mise à jour : 2026-12-25 (lots P0 et P1 mergés sur `main`).
 
 ## État courant
 
@@ -36,20 +36,28 @@ Objectif : rendre vrais trois garde-fous qu'ARIA documentait sans les appliquer.
 Vérifié : `go vet`, `gofmt -l`, `go test -short ./...` (14 paquets), `go test -race`
 sur egress/agent/graph. Développé en TDD.
 
+### Lot P1 — Journal d'audit infalsifiable (branche `p1-audit-infalsifiable`, PR #2)
+
+Chaînage par hachage SHA-256 du journal d'audit (garde-fou n°6), *tamper-evident* :
+chaque événement porte `seq`/`prev_hash`/`hash` ; `audit.Verify` recalcule la chaîne
+et pointe la première rupture ; le **hash racine** est affiché en fin de mission
+(CLI + TUI) pour ancrage hors-bande ; vérificateur hors ligne
+`aria -verify-audit <fichier> [-root <hash>]`. Garantie assumée : *tamper-evident*,
+pas *tamper-proof*. Développé en TDD, `-race` vert.
+
 ## En cours
 
-- PR #1 ouverte, en attente de relecture/merge.
+- (rien) — les lots P0 et P1 sont mergés sur `main` ; CI verte.
 
 ## À faire (feuille de route)
 
 ### Court terme
-- [ ] Relecture externe de la PR #1 (`/code-review ultra`) avant merge.
 - [ ] Spike runtime egress : confirmer que nuclei (`-proxy`) et sqlmap (`--proxy`)
       honorent bien le proxy, redirections comprises, avec les images réelles.
 
 ### P1 — Intégrité / robustesse
-- [ ] Chaînage par hachage du journal d'audit (chaque entrée référence le hash de
-      la précédente) pour détecter toute altération a posteriori.
+- [x] Chaînage par hachage du journal d'audit pour détecter toute altération a
+      posteriori. *(fait, PR #2)*
 - [ ] Base CVE offline branchée sur l'interface `Verifier` (promotion « verified »
       sur correspondance réelle, pas seulement corrélation nuclei).
 
