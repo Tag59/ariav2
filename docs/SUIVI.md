@@ -73,9 +73,19 @@ Mesure (serveur autorisé redirigeant vers un canari hors périmètre, 90 s max)
 
 Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
+### Base CVE hors ligne (branche `p1-base-cve`)
+
+- `internal/cvedb` : base locale (JSONL compressé), comparaison de versions,
+  import des flux NVD 2.0 ; `cmd/ariacve` la construit ; option `-cve-db`.
+- Correspondance par CPE : nmap les fournissait, ARIA les conserve désormais. Alias
+  pour les noms qui diffèrent (`igor_sysoev:nginx` chez nmap, `f5:nginx` au NVD).
+- Prudence : version illisible, paquet de distribution ou fiche conditionnelle ⇒
+  l'hypothèse n'est pas promue.
+- Fusion des doublons corrigée : le même titre sur deux ports restait un seul finding.
+
 ## En cours
 
-- Base CVE hors ligne (branche `p1-base-cve`).
+- PR `p1-base-cve` à relire et merger.
 
 ## À faire (feuille de route)
 
@@ -91,8 +101,10 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 ### P1 — Intégrité / robustesse
 - [x] Chaînage par hachage du journal d'audit pour détecter toute altération a
       posteriori. *(fait, PR #2)*
-- [ ] Base CVE offline branchée sur l'interface `Verifier` (promotion « verified »
+- [x] Base CVE offline branchée sur l'interface `Verifier` (promotion « verified »
       sur correspondance réelle, pas seulement corrélation nuclei).
+- [ ] Essayer la base sur les flux NVD annuels complets : seules cinq fiches réelles
+      sont testées.
 
 ### P2 — Capacités
 - [x] `sqli_probe` générique (découverte par crawl ; déjà en place dans le playbook).
@@ -107,6 +119,9 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
 
 ## Décisions notables
 
+- Base CVE : un logiciel empaqueté par une distribution n'est jamais « vérifié » par sa
+  version, car les correctifs y sont rétroportés. On préfère rater une corroboration
+  qu'en affirmer une fausse.
 - Test d'egress réel hors CI, sur variable d'environnement : il demande les images
   nuclei/sqlmap et environ deux minutes.
 - Vérification CVE : approche **hybride** (réconciliateur léger + interface
