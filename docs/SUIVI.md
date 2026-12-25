@@ -86,8 +86,7 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
       garde les findings. Pistes : épingler une version de nuclei, réduire les tags.
 - [x] Spike runtime egress : nuclei (`-proxy`) et sqlmap (`--proxy`) honorent le
       proxy, redirections comprises, avec les images réelles.
-- [ ] Les engagements d'exemple expirent le 2026-12-31 : ARIA refusera de démarrer
-      la démo à partir du 2027-01-01.
+- [x] Engagements d'exemple prolongés jusqu'au 2027-12-31.
 
 ### P1 — Intégrité / robustesse
 - [x] Chaînage par hachage du journal d'audit pour détecter toute altération a

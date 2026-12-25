@@ -19,7 +19,7 @@ authorization:
   authorized_by: "Lab owner (myself)"   # who signed the authorization
   signed: true
   valid_from: "2026-01-01"              # YYYY-MM-DD, inclusive
-  valid_until: "2026-12-31"             # YYYY-MM-DD, inclusive
+  valid_until: "2027-12-31"             # YYYY-MM-DD, inclusive
 
 # Perimeter. Each entry may be:
 #   - an IPv4/IPv6 address            e.g. 192.168.56.101 , ::1
