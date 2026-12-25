@@ -184,6 +184,7 @@ func (s *SQLiProbe) Parse(res sandbox.Result) (Output, error) {
 		Description: "sqlmap a confirmé une injection SQL exploitable (détection non destructive).",
 		Evidence:    extraitInjection(text),
 		Refs:        []string{"CWE-89", "WSTG-INPV-05"},
+		Provenance:  graph.ProvTool,
 	}}}, nil
 }
 

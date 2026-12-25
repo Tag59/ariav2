@@ -149,6 +149,13 @@ func (n *NucleiScan) Parse(res sandbox.Result) (Output, error) {
 		if title == "" {
 			title = r.TemplateID
 		}
+		// On conserve le template-id dans les références : il porte souvent le CVE
+		// (ex. "CVE-2021-41773"), que le réconciliateur exploitera pour corroborer
+		// une hypothèse de l'Analyst.
+		refs := append([]string(nil), r.Info.Reference...)
+		if id := strings.TrimSpace(r.TemplateID); id != "" {
+			refs = append(refs, id)
+		}
 		out.Findings = append(out.Findings, graph.Finding{
 			Host:        r.Host,
 			Port:        port,
@@ -156,7 +163,8 @@ func (n *NucleiScan) Parse(res sandbox.Result) (Output, error) {
 			Severity:    sev,
 			Description: strings.TrimSpace(r.Info.Description),
 			Evidence:    r.MatchedAt,
-			Refs:        r.Info.Reference,
+			Refs:        refs,
+			Provenance:  graph.ProvTool,
 		})
 	}
 	return out, nil

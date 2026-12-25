@@ -25,6 +25,17 @@ type Service struct {
 	Version  string // version (ex. "1.18.0"), si détectée
 }
 
+// Provenance indique d'où vient un finding et quel crédit lui accorder.
+const (
+	// ProvHypothesis : proposé par le LLM (Analyst) à partir de versions/bannières ;
+	// à vérifier, jamais un fait.
+	ProvHypothesis = "llm_hypothesis"
+	// ProvTool : produit par un outil déterministe (nuclei, smb_enum, sqli_probe).
+	ProvTool = "tool"
+	// ProvVerified : hypothèse corroborée par un signal outil (voir réconciliateur).
+	ProvVerified = "verified"
+)
+
 // Finding est une vulnérabilité CANDIDATE : une hypothèse produite par l'analyse
 // (rôle Analyst), pas une preuve d'exploitation. L'opérateur reste seul juge.
 type Finding struct {
@@ -37,4 +48,6 @@ type Finding struct {
 	Impact      string   // impact potentiel
 	Remediation string   // remédiation conseillée
 	Refs        []string // références (CVE, OWASP, MITRE...)
+	Provenance  string   // ProvHypothesis | ProvTool | ProvVerified
+	VerifiedBy  string   // source de corroboration (ex. "nuclei"), si ProvVerified
 }

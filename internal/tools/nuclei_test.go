@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tag59/aria/internal/graph"
 	"github.com/Tag59/aria/internal/sandbox"
 )
 
@@ -70,11 +71,35 @@ pas du json
 	if f0.Title != "Public Swagger API" || f0.Severity != "info" || f0.Port != 3000 || f0.Host != "172.28.0.10" {
 		t.Errorf("finding 0 mal parsé : %+v", f0)
 	}
-	if len(f0.Refs) != 1 || f0.Refs[0] != "https://swagger.io/" {
+	if f0.Provenance != graph.ProvTool {
+		t.Errorf("provenance attendue %q, obtenu %q", graph.ProvTool, f0.Provenance)
+	}
+	// Refs = référence(s) de l'info + template-id conservé (pour la corrélation CVE).
+	if len(f0.Refs) != 2 || f0.Refs[0] != "https://swagger.io/" || f0.Refs[1] != "swagger-api" {
 		t.Errorf("refs (liste) mal parsées : %v", f0.Refs)
 	}
 	// reference sous forme de chaîne unique doit aussi marcher (flexStrings).
-	if len(out.Findings[1].Refs) != 1 || out.Findings[1].Refs[0] != "https://ex" {
+	if len(out.Findings[1].Refs) != 2 || out.Findings[1].Refs[0] != "https://ex" || out.Findings[1].Refs[1] != "x" {
 		t.Errorf("refs (chaîne) mal parsées : %v", out.Findings[1].Refs)
+	}
+}
+
+// Un template-id au format CVE est conservé dans les références (base de la
+// corrélation déterministe hypothèse → vérifié).
+func TestNucleiParse_ConserveCVEDuTemplate(t *testing.T) {
+	jsonl := `{"template-id":"CVE-2021-41773","host":"10.0.0.1","port":"80","matched-at":"http://10.0.0.1/","info":{"name":"Apache Path Traversal","severity":"high"}}`
+	ns := NewNucleiScan("", sandbox.NetworkPolicy{Mode: sandbox.NetNone})
+	out, err := ns.Parse(sandbox.Result{Stdout: []byte(jsonl)})
+	if err != nil {
+		t.Fatalf("Parse : %v", err)
+	}
+	var trouve bool
+	for _, r := range out.Findings[0].Refs {
+		if r == "CVE-2021-41773" {
+			trouve = true
+		}
+	}
+	if !trouve {
+		t.Errorf("CVE du template-id non conservé : %v", out.Findings[0].Refs)
 	}
 }

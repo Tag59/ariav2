@@ -97,6 +97,7 @@ func (a *Analyst) Analyze(ctx context.Context, host graph.Host) ([]graph.Finding
 			Impact:      f.Impact,
 			Remediation: f.Remediation,
 			Refs:        f.Refs,
+			Provenance:  graph.ProvHypothesis,
 		})
 	}
 	return findings, nil
