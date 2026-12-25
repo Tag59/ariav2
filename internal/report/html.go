@@ -116,7 +116,7 @@ const htmlTmpl = `<!doctype html>
   {{end}}
 
   <h2>Findings vérifiés</h2>
-  <p class="meta">Corroborés par un outil déterministe ou par corrélation.</p>
+  <p class="meta">Corroborés par un outil, ou par la version exacte du service (base CVE). Une version touchée n'est pas une preuve d'exploitabilité.</p>
   {{if not .FindingsVerifies}}<p>Aucun finding vérifié.</p>{{end}}
   {{range .FindingsVerifies}}
   <div class="finding">

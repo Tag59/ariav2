@@ -83,6 +83,12 @@ func mergeService(h *Host, svc Service) {
 			if svc.Version != "" {
 				cur.Version = svc.Version
 			}
+			if svc.Extra != "" {
+				cur.Extra = svc.Extra
+			}
+			if len(svc.CPEs) > 0 {
+				cur.CPEs = svc.CPEs
+			}
 			return
 		}
 	}

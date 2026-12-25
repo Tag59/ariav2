@@ -19,6 +19,7 @@ import (
 
 	"github.com/Tag59/aria/internal/agent"
 	"github.com/Tag59/aria/internal/audit"
+	"github.com/Tag59/aria/internal/cvedb"
 	"github.com/Tag59/aria/internal/engagement"
 	"github.com/Tag59/aria/internal/graph"
 	"github.com/Tag59/aria/internal/llm"
@@ -39,6 +40,7 @@ type Config struct {
 	MaxSteps     int
 	ReportDir    string
 	Journal      *audit.Journal
+	CVEDB        *cvedb.DB // base CVE hors ligne, optionnelle
 }
 
 // Run lance l'interface et la mission. Bloque jusqu'à ce que l'opérateur quitte.
@@ -140,7 +142,10 @@ func runMission(p *tea.Program, cfg Config, store *graph.Store, planner *agent.P
 		p.Send(logMsg("analyse : " + err.Error()))
 	}
 	// Réconciliation déterministe (provenance + promotion des hypothèses corroborées).
-	agent.Reconcile(store, agent.NewNucleiCorrelation(store))
+	if err := agent.ReconcileAvecBase(store, cfg.CVEDB); err != nil {
+		cfg.Journal.Errorf("%v", err)
+		p.Send(logMsg("⚠ " + err.Error()))
+	}
 	p.Send(refreshMsg{})
 
 	for _, f := range store.Findings() {

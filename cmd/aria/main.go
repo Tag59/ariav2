@@ -22,6 +22,7 @@ import (
 
 	"github.com/Tag59/aria/internal/agent"
 	"github.com/Tag59/aria/internal/audit"
+	"github.com/Tag59/aria/internal/cvedb"
 	"github.com/Tag59/aria/internal/engagement"
 	"github.com/Tag59/aria/internal/graph"
 	"github.com/Tag59/aria/internal/llm"
@@ -51,6 +52,7 @@ func main() {
 	root := flag.String("root", "", "hash racine attendu pour -verify-audit (ancre hors-bande, optionnel)")
 	egressProxy := flag.String("egress-proxy", "", "URL de la passerelle d'egress scopée (ex. http://aria-egw:8888) ; les outils HTTP (nuclei, sqlmap) sortent par elle")
 	egressNetwork := flag.String("egress-network", "aria-internal", "réseau Docker interne où tournent les outils HTTP quand -egress-proxy est fourni ; nmap reste sur -network")
+	cveDB := flag.String("cve-db", "", "base CVE hors ligne construite par ariacve ; corrobore les hypothèses par la version exacte des services")
 	flag.Parse()
 
 	// Mode hors ligne : vérifier l'intégrité d'un journal d'audit (ne nécessite pas
@@ -77,9 +79,17 @@ func main() {
 		os.Exit(1)
 	}
 
+	var db *cvedb.DB
+	if *cveDB != "" {
+		if db, err = cvedb.Open(*cveDB); err != nil {
+			fmt.Fprintf(os.Stderr, "aria : %v\n", err)
+			os.Exit(1)
+		}
+	}
+
 	// Mode TUI : interface terminal (ne pas polluer l'écran avant l'altscreen).
 	if *tuiMode {
-		if err := lancerTUI(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *egressNetwork, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
+		if err := lancerTUI(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *egressNetwork, *maxSteps, *playbooksDir, *reportDir, *auditPath, db); err != nil {
 			fmt.Fprintf(os.Stderr, "aria : %v\n", err)
 			os.Exit(1)
 		}
@@ -96,7 +106,7 @@ func main() {
 
 	// Mode 2 : boucle de reconnaissance.
 	if *recon {
-		if err := lancerRecon(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *egressNetwork, *maxSteps, *playbooksDir, *reportDir, *auditPath); err != nil {
+		if err := lancerRecon(eng, *model, *network, *image, *nucleiImage, *sqlmapImage, *egressProxy, *egressNetwork, *maxSteps, *playbooksDir, *reportDir, *auditPath, db); err != nil {
 			fmt.Fprintf(os.Stderr, "aria : %v\n", err)
 			os.Exit(1)
 		}
@@ -219,7 +229,7 @@ func construireExecution(ctx context.Context, network, image, nucleiImage, sqlma
 }
 
 // lancerTUI lance la mission dans l'interface terminal.
-func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
+func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork string, maxSteps int, playbooksDir, reportDir, auditPath string, db *cvedb.DB) error {
 	runner, reg, err := construireExecution(context.Background(), network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork)
 	if err != nil {
 		return err
@@ -235,11 +245,12 @@ func lancerTUI(eng *engagement.Engagement, model, network, image, nucleiImage, s
 		MaxSteps:     maxSteps,
 		ReportDir:    reportDir,
 		Journal:      j,
+		CVEDB:        db,
 	})
 }
 
 // lancerRecon assemble tous les composants et exécute la boucle recon + analyse.
-func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork string, maxSteps int, playbooksDir, reportDir, auditPath string) error {
+func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork string, maxSteps int, playbooksDir, reportDir, auditPath string, db *cvedb.DB) error {
 	ctx := context.Background()
 
 	if network == "" {
@@ -289,7 +300,10 @@ func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage,
 	}
 	// Réconciliation déterministe : étiquette la provenance et promeut les
 	// hypothèses corroborées par un outil (hors LLM).
-	agent.Reconcile(store, agent.NewNucleiCorrelation(store))
+	if err := agent.ReconcileAvecBase(store, db); err != nil {
+		j.Errorf("%v", err)
+		fmt.Printf("  ⚠ %v\n", err)
+	}
 
 	for _, f := range store.Findings() {
 		j.Finding(f)
