@@ -17,7 +17,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version-file: go.mod
           cache: true
 
       - name: gofmt
@@ -38,5 +38,19 @@ jobs:
       - name: test
         run: go test -short ./...
 
-  # À ajouter au passage à Go 1.26 : un job govulncheck (les versions récentes de
-  # golang.org/x/vuln exigent Go >= 1.26, incompatibles avec la 1.25 d'ici).
+  # Échoue si le code appelle une fonction touchée par une vulnérabilité connue, dans
+  # une dépendance ou dans la bibliothèque standard. Le remède est en général de monter
+  # la dépendance, ou la version de Go dans go.mod et docker/egw.Dockerfile.
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

@@ -98,7 +98,7 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 
 ## En cours
 
-- (rien) — PR #1 à #5 mergées sur `main`.
+- PR `ci-govulncheck` à relire et merger.
 
 ## À faire (feuille de route)
 
@@ -124,8 +124,8 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 
 ### P3 — Présentation / outillage
 - [x] CI GitHub Actions (gofmt, vet, build, test).
-- [ ] Job `govulncheck` en CI — bloqué : les versions récentes de
-      `golang.org/x/vuln` exigent Go ≥ 1.26 ; à ajouter au passage à Go 1.26.
+- [x] Job `govulncheck` en CI, avec le passage à Go 1.27.5 (5 vulnérabilités de la
+      bibliothèque standard touchaient le code compilé en 1.27.3).
 - [ ] GIF de démonstration (capture TUI) dans le README.
 - [ ] Génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 

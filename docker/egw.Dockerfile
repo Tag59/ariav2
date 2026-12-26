@@ -8,7 +8,7 @@
 # ARIA_ENGAGEMENT ; la passerelle écoute sur :8888.
 #   docker run --rm -v "$PWD/engagement.yaml:/engagement.yaml:ro" \
 #     -e ARIA_ENGAGEMENT=/engagement.yaml aria/egw
-FROM golang:1.25-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -o /ariaegw ./cmd/ariaegw
