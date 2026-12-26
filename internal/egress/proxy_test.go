@@ -1,9 +1,11 @@
 package egress_test
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"syscall"
 	"testing"
 
 	"github.com/Tag59/aria/internal/egress"
@@ -55,15 +57,20 @@ func TestProxy_RefuseIPResolueHorsScope(t *testing.T) {
 }
 
 // Un hôte in-scope passe le contrôle ; la cible étant injoignable, la connexion est
-// coupée (ni 403, ni réponse que l'outil attribuerait à la cible).
+// réinitialisée : ni réponse que l'outil attribuerait à la cible, ni fermeture propre, que
+// nuclei ne compte pas comme une panne. http et https (CONNECT) sont concernés.
 func TestProxy_CoupeSiCibleInjoignable(t *testing.T) {
 	proxyURL, _ := montePasserelle(t)
 	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
 
 	// Port 1 de la machine locale : dans le périmètre, mais fermé.
-	resp, err := client.Get("http://127.0.0.1:1/")
-	if err == nil {
-		resp.Body.Close()
-		t.Fatalf("connexion coupée attendue, obtenu %d", resp.StatusCode)
+	for _, u := range []string{"http://127.0.0.1:1/", "https://127.0.0.1:1/"} {
+		resp, err := client.Get(u)
+		if err == nil {
+			resp.Body.Close()
+			t.Errorf("%s : connexion coupée attendue, obtenu %d", u, resp.StatusCode)
+		} else if !errors.Is(err, syscall.ECONNRESET) {
+			t.Errorf("%s : réinitialisation attendue, obtenu %v", u, err)
+		}
 	}
 }

@@ -12,7 +12,6 @@ package egress
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
@@ -38,6 +37,7 @@ type proxy struct {
 	scope     InScoper
 	resolve   Resolver
 	transport *http.Transport
+	pannes    pannes
 }
 
 // NewProxy construit le handler proxy. Si resolve est nil, net.LookupIP est utilisé.
@@ -45,7 +45,7 @@ func NewProxy(scope InScoper, resolve Resolver) http.Handler {
 	if resolve == nil {
 		resolve = func(h string) ([]net.IP, error) { return net.LookupIP(h) }
 	}
-	p := &proxy{scope: scope, resolve: resolve}
+	p := &proxy{scope: scope, resolve: resolve, pannes: pannes{pause: pausePanne}}
 	p.transport = &http.Transport{
 		// Pas de Proxy : la passerelle est le point de sortie, elle ne doit pas être
 		// détournée par une variable d'environnement.
@@ -112,14 +112,21 @@ func (p *proxy) dial(ctx context.Context, network, addr string) (net.Conn, error
 	if err != nil {
 		return nil, err
 	}
+	if p.pannes.enPanne(addr) {
+		return nil, errEnPanne
+	}
 	d := net.Dialer{Timeout: dialTimeout}
 	var derniere error
 	for _, ip := range ips {
 		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
 		if err == nil {
+			p.pannes.succes(addr)
 			return conn, nil
 		}
 		derniere = err
+	}
+	if ctx.Err() == nil { // un client parti ne dit rien de la cible
+		p.pannes.echec(addr)
 	}
 	return nil, derniere
 }
@@ -134,10 +141,9 @@ func (p *proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	outReq.ContentLength = r.ContentLength // sinon le corps repart en « chunked »
 	resp, err := p.transport.RoundTrip(outReq)
 	if err != nil {
-		// On coupe la connexion au lieu de répondre 502 : l'outil prendrait ce code pour
-		// une réponse de la cible et continuerait à scanner un hôte tombé.
 		log.Printf("egress : cible injoignable %s : %v", r.Host, err)
-		panic(http.ErrAbortHandler)
+		reinitialiser(w)
+		return
 	}
 	defer resp.Body.Close()
 	copyHeaders(w.Header(), resp.Header)
@@ -148,7 +154,8 @@ func (p *proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	upstream, err := p.dial(r.Context(), "tcp", r.Host)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("egress : connexion impossible : %v", err), http.StatusBadGateway)
+		log.Printf("egress : cible injoignable %s : %v", r.Host, err)
+		reinitialiser(w)
 		return
 	}
 	hj, ok := w.(http.Hijacker)
@@ -168,6 +175,25 @@ func (p *proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	client.Write([]byte("HTTP/1.1 200 Connection established\r\nProxy-Agent: ariaegw\r\n\r\n"))
 	go func() { transfer(upstream, client) }()
 	transfer(client, upstream)
+}
+
+// reinitialiser coupe brutalement la connexion du client (RST), comme le ferait une
+// cible tombée. Un 502 passerait pour une réponse de la cible, et nuclei ne compte pas
+// une fermeture propre (EOF) comme une panne : dans les deux cas il continuerait à
+// scanner un hôte disparu.
+func reinitialiser(w http.ResponseWriter) {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		panic(http.ErrAbortHandler)
+	}
+	client, _, err := hj.Hijack()
+	if err != nil {
+		panic(http.ErrAbortHandler)
+	}
+	if tcp, ok := client.(*net.TCPConn); ok {
+		tcp.SetLinger(0)
+	}
+	client.Close()
 }
 
 // transfer recopie src->dst puis ferme les deux extrémités.
