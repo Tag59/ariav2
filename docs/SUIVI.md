@@ -98,7 +98,7 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 
 ## En cours
 
-- (rien) — PR #1 à #7 mergées sur `main`.
+- PR `docs-vitrine` à relire et merger.
 
 ## À faire (feuille de route)
 
@@ -128,6 +128,7 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
       bibliothèque standard touchaient le code compilé en 1.27.3).
 - [x] Version v0.1.0 publiée sur GitHub.
 - [x] Licence MIT (PR #7, postérieure à la v0.1.0).
+- [x] README réécrit et guide de test ([`GUIDE-DE-TEST.md`](GUIDE-DE-TEST.md)).
 - [ ] GIF de démonstration (capture TUI) dans le README.
 - [ ] Génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 
