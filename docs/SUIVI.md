@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (PR #1 à #10 mergées, v0.1.1 publiée).
+Dernière mise à jour : 2026-12-26 (PR #1 à #12 mergées, v0.1.1 publiée).
 
 ## État courant
 
@@ -108,7 +108,7 @@ des 25 emplacements. La passerelle envoie maintenant un en-tête `Proxy-Agent`.
 - `EgressReel` : 7 154 requêtes de nuclei à travers la passerelle, 0 hors périmètre (2 121
   auparavant, le scan se figeant en route).
 
-### Confinement réseau obligatoire (branche `confinement-reseau`)
+### Confinement réseau obligatoire (branche `confinement-reseau`, PR #11)
 
 nmap n'était limité que par le contrôle de périmètre, et nuclei et sqlmap aussi sans
 passerelle. Désormais, tout outil placé sur un réseau ordinaire tourne derrière un gardien
@@ -127,7 +127,7 @@ filtrage chargé l'outil ne démarre pas.
 
 Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run 'EgressReel|NmapReel' -v`.
 
-### nuclei ne s'arrêtait plus quand la cible tombait (branche `fix-abandon-passerelle`)
+### nuclei ne s'arrêtait plus quand la cible tombait (branche `fix-abandon-passerelle`, PR #12)
 
 Derrière la passerelle, nuclei continuait jusqu'au délai de 10 min. Deux causes :
 
@@ -146,8 +146,7 @@ Derrière la passerelle, nuclei continuait jusqu'au délai de 10 min. Deux cause
 
 ## En cours
 
-- PR #11 `confinement-reseau` ouverte, à relire.
-- PR `fix-abandon-passerelle` ouverte, basée sur la #11 : merger la #11 d'abord.
+- (rien) — PR #1 à #12 mergées sur `main`. Les #11 et #12 ne sont pas encore dans une version publiée.
 
 ## À faire (feuille de route)
 
