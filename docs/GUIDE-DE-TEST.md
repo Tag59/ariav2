@@ -6,7 +6,7 @@ est OWASP Juice Shop, une application volontairement vulnérable qui tourne chez
 | Niveau | Ce que tu vérifies | Il faut | Durée |
 |---|---|---|---|
 | [1](#1-sans-docker-ni-llm) | Le code et le contrôle du périmètre | Go | 1 min |
-| [2](#2-préparer-le-lab) et [3](#3-lancer-une-mission) | Une mission complète, avec rapport | Go, Docker, Ollama | 5 à 15 min |
+| [2](#2-préparer-le-lab) et [3](#3-lancer-une-mission) | Une mission complète, avec rapport | Go, Docker, Ollama | 5 à 15 min, hors téléchargements |
 | [4](#4-contrôler-les-garde-fous) | Les garde-fous, un par un | le lab | quelques minutes |
 
 ## Avant de commencer
@@ -123,7 +123,26 @@ Après nuclei, une fenêtre montre l'action proposée, sa cible et la commande e
 L'action acceptée peut durer jusqu'à 10 minutes. Elle peut ne rien trouver : Juice Shop
 construit ses pages en JavaScript, que l'outil ne parcourt pas.
 
-### Lire le résultat
+### Avec la passerelle
+
+nuclei et sqlmap ne peuvent alors joindre que le périmètre. C'est le mode le plus sûr :
+
+```bash
+docker compose -f labs/docker-compose.yml --profile egress up -d --build
+go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon \
+  -network aria-lab -egress-proxy http://aria-egw:8888 \
+  -model llama3.1 -max-steps 2 -report reports-passerelle
+docker logs aria-egw
+```
+
+Compte environ 11 minutes. nuclei y est lent et atteint souvent sa limite de 10 minutes :
+ARIA affiche alors `échec (délai dépassé, résultats partiels)` et garde ce qui a été
+trouvé. La dernière commande montre les sorties refusées (`REFUS (hors scope)`).
+
+Si tu as changé d'adresse ou d'engagement, la passerelle doit appliquer le même fichier
+que la mission. Avant le `docker compose` :
+`export ARIA_ENGAGEMENT_FILE=../examples/lab.local.yaml`.
+
 
 | Fichier | Contenu |
 |---|---|
@@ -177,3 +196,20 @@ ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v
 ```
 
 Les lignes `confine` doivent afficher `canari=0`.
+
+## Tout arrêter
+
+```bash
+docker compose -f labs/docker-compose.yml --profile egress down
+```
+
+Arrête aussi `ollama serve` avec `Ctrl+C` si tu l'as lancé toi-même.
+
+## En cas de souci
+
+| Message | Que faire |
+|---|---|
+| `Ollama injoignable` | Vérifie qu'Ollama tourne. Sur processeur, un gros modèle peut dépasser le délai de 120 s : prends `llama3.1`. |
+| `échec (cible devenue injoignable…)` | Juice Shop s'est arrêté pendant le scan. Attends qu'il revienne et relance. |
+| `échec (délai dépassé…)` | L'outil a été coupé. Le rapport est partiel. |
+| `Pool overlaps with other one` | Change le réseau du lab, voir l'étape 2. |
