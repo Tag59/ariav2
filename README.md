@@ -10,6 +10,11 @@ ARIA aide un opérateur à mener un test d'intrusion, de la reconnaissance au ra
 modèle de langage local propose les actions et interprète les résultats. Un programme en
 Go décide de ce qui a le droit de s'exécuter.
 
+![ARIA dans le terminal : reconnaissance, demande de validation refusée par l'opérateur, puis résultats](docs/aria-tui.gif)
+
+*Mission réelle de 3 min 32 sur le lab d'entraînement, attentes accélérées. L'opérateur
+refuse ici l'action intrusive : elle n'est pas exécutée.*
+
 > [!WARNING]
 > **À n'utiliser que sur des systèmes qui t'appartiennent, ou pour lesquels tu as une
 > autorisation écrite.** ARIA est un projet de formation. Tester un système sans
