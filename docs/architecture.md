@@ -268,7 +268,17 @@ Mitigations:
 - `Engagement.InScope` is the single choke point; `Tool.Targets(params)` enumerates
   every host an action will touch and each is checked **before** execution.
 - Exclusions win over inclusions; unknown targets fail closed.
-- **Egress enforcement for HTTP tools (defense in depth).** The real escape risk
+- **Mandatory network confinement (every tool, no opt-out).** A tool attached to an
+  ordinary Docker network joins the network namespace of a short-lived guard container,
+  where nftables drops everything except the vetted address(es) of its own target.
+  Docker's DNS is blocked too, since it forwards queries outside. Hostnames are resolved
+  once by ARIA, every address must be in scope, and the tool reads them from `/etc/hosts`.
+  Only a one-shot container holds `NET_ADMIN`, to load the rules; the tool never does, and
+  `NET_RAW` is refused because packet sockets bypass nftables. Fail-closed: no allowed
+  address, no guard or no rules means the tool never starts, and killing the guard cuts
+  the tool's network. Nothing is changed on the host. A scope that only lists hostnames
+  must also list their addresses.
+- **Egress gateway for HTTP tools (optional).** The real escape risk
   comes from tools that follow links/redirects/forms off the given target —
   `nuclei` and `sqlmap --crawl --forms`. When an egress gateway is configured
   (`-egress-proxy`), those tools run on an **internal** Docker network (`aria-internal`,
@@ -284,12 +294,10 @@ Mitigations:
   `aria-internal`); nmap stays on `-network`, next to the target. The gateway is
   attached to both, which is the only path between them.
 - **Checked with the real images.** `ARIA_EGRESS_IT=1 go test ./internal/tools -run
-  EgressReel` points nuclei and sqlmap at an in-scope server that redirects to an
-  off-scope canary, with and without the gateway.
-- `nmap` (port_scan / smb_enum) is **not** proxied: it does not follow links and
-  only contacts the single target it is given, which already passed `InScope`.
-  Confining nmap's outbound traffic at L3 (a scoped NAT gateway) is a documented
-  extension, not yet implemented; until then nmap relies on `InScope` alone.
+  'EgressReel|NmapReel'` points nuclei and sqlmap at an in-scope server that redirects to
+  an off-scope canary: unprotected (witness), behind the guard, and through the gateway.
+  It also aims nmap straight at the canary, as if the scope check had failed.
+- `nmap` (port_scan / smb_enum) is **not** proxied; the guard confines it.
 - `KnownFields(true)` on the engagement parser rejects typo'd keys rather than
   silently ignoring them.
 
@@ -304,7 +312,7 @@ to select.
 ### 5.6 Threat T4 — Sandbox escape / host compromise
 
 Mitigations: disposable container per run, no host filesystem mounts beyond a
-scoped workspace, no outbound network except to in-scope targets, dropped
+scoped workspace, no outbound network except to the vetted target (or the scoped gateway), dropped
 capabilities. (Detailed in the sandbox step.)
 
 ### 5.7 Threat T5 — Data leaving the environment

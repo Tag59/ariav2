@@ -10,6 +10,8 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/netip"
 	"sort"
 
 	"github.com/Tag59/aria/internal/engagement"
@@ -55,6 +57,47 @@ type Tool interface {
 	Prepare(params map[string]any) (Invocation, error)
 	// Parse transforme la sortie brute du bac à sable en objets structurés.
 	Parse(res sandbox.Result) (Output, error)
+}
+
+// Resolver traduit un nom d'hôte en adresses.
+type Resolver func(host string) ([]net.IP, error)
+
+// ConfineTargets fixe les seules adresses que l'action pourra joindre : ses cibles, déjà
+// validées par EnforceScope. Un nom est résolu ici, une fois, et toutes ses adresses
+// doivent être dans le périmètre, comme pour la passerelle. Si resolve est nil,
+// net.LookupIP est utilisé.
+func ConfineTargets(eng *engagement.Engagement, inv *Invocation, resolve Resolver) error {
+	inv.Spec.Allow = nil
+	if inv.Spec.Network.Mode != sandbox.NetIsolated || inv.Spec.Network.Internal {
+		return nil // pas de réseau, ou passerelle qui fait elle-même ce contrôle
+	}
+	if resolve == nil {
+		resolve = net.LookupIP
+	}
+	for _, t := range inv.Targets {
+		if ip, err := netip.ParseAddr(t); err == nil {
+			inv.Spec.Allow = append(inv.Spec.Allow, sandbox.Destination{IP: ip})
+			continue
+		}
+		ips, err := resolve(t)
+		if err != nil {
+			return fmt.Errorf("tools: cible %q non résolue : %w", t, err)
+		}
+		if len(ips) == 0 {
+			return fmt.Errorf("tools: cible %q sans adresse", t)
+		}
+		for _, ip := range ips {
+			if ok, err := eng.InScope(ip.String()); err != nil || !ok {
+				return fmt.Errorf("tools: cible %q résolue en %s, HORS SCOPE : ajoute cette adresse à scope.in si elle est autorisée", t, ip)
+			}
+			a, ok := netip.AddrFromSlice(ip)
+			if !ok {
+				return fmt.Errorf("tools: cible %q : adresse illisible", t)
+			}
+			inv.Spec.Allow = append(inv.Spec.Allow, sandbox.Destination{IP: a.Unmap(), Name: t})
+		}
+	}
+	return nil
 }
 
 // controleAchevement est implémenté par les outils qui peuvent sortir en code 0 sans

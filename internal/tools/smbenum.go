@@ -58,7 +58,7 @@ func (s *SMBEnum) Prepare(params map[string]any) (Invocation, error) {
 	}
 
 	argv := []string{
-		"nmap", "-Pn", "-p", "445,139",
+		"nmap", "-n", "-Pn", "-p", "445,139",
 		"--script", "smb-os-discovery,smb-enum-shares,smb-security-mode",
 		"-oX", "-", target,
 	}

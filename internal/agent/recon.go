@@ -84,6 +84,9 @@ func (p *Planner) RunRecon(ctx context.Context, store *graph.Store, runner sandb
 		if err := tools.EnforceScope(p.eng, inv); err != nil {
 			return steps, err
 		}
+		if err := tools.ConfineTargets(p.eng, &inv, nil); err != nil {
+			return steps, err
+		}
 
 		res, err := runner.Run(ctx, inv.Spec)
 		if err != nil {

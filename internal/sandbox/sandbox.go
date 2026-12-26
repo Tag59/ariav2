@@ -24,8 +24,8 @@ const (
 	// et le bon choix pour les outils qui ne traitent que des données locales.
 	NetNone NetMode = "none"
 	// NetIsolated attache le conteneur à un réseau Docker isolé préexistant
-	// (NetworkName), dédié au lab. Le filtrage d'egress vers le scope autorisé est
-	// appliqué hors bande (voir docs) ; le conteneur n'obtient jamais le réseau hôte.
+	// (NetworkName), dédié au lab, jamais au réseau hôte. L'exécution ne peut joindre que
+	// Spec.Allow (voir garde.go), sauf sur un réseau Internal.
 	NetIsolated NetMode = "isolated"
 )
 
@@ -35,6 +35,9 @@ type NetworkPolicy struct {
 	// NetworkName est le nom du réseau Docker isolé auquel s'attacher quand Mode
 	// vaut NetIsolated. Il doit déjà exister (créé à la mise en place du lab).
 	NetworkName string
+	// Internal signale un réseau Docker « internal », sans route vers l'extérieur, dont la
+	// seule issue est la passerelle d'egress. Le runner le vérifie à chaque exécution.
+	Internal bool
 }
 
 // Spec est une requête d'exécution entièrement spécifiée. L'argv est construit par
@@ -55,6 +58,9 @@ type Spec struct {
 	// Network surcharge la politique réseau par défaut du runner pour cette
 	// exécution. La valeur zéro (Mode vide) signifie "utiliser le défaut du runner".
 	Network NetworkPolicy
+	// Allow liste les seules destinations joignables quand Network vaut NetIsolated.
+	// Obligatoire, sauf sur un réseau Internal : sans destination, rien ne s'exécute.
+	Allow []Destination
 	// ExtraCapAdd liste les capabilities Linux à ajouter par-dessus un cap-drop
 	// complet. Seule une liste blanche vérifiée est acceptée (ex. NET_RAW).
 	ExtraCapAdd []string

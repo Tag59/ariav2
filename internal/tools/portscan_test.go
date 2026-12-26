@@ -17,7 +17,7 @@ func TestPortScanPrepareDefaults(t *testing.T) {
 	}
 
 	got := joinArgv(inv.Spec.Argv)
-	want := "nmap -sT -Pn -T3 --top-ports 1000 -sV -oX - 192.168.56.10"
+	want := "nmap -n -sT -Pn -T3 --top-ports 1000 -sV -oX - 192.168.56.10"
 	if got != want {
 		t.Errorf("argv =\n  %q\nattendu\n  %q", got, want)
 	}
@@ -41,7 +41,7 @@ func TestPortScanPrepareCustom(t *testing.T) {
 		t.Fatalf("Prepare: %v", err)
 	}
 	got := joinArgv(inv.Spec.Argv)
-	want := "nmap -sT -Pn -T4 -p 80,443,8080,8443,8000 -oX - web.lab.local"
+	want := "nmap -n -sT -Pn -T4 -p 80,443,8080,8443,8000 -oX - web.lab.local"
 	if got != want {
 		t.Errorf("argv =\n  %q\nattendu\n  %q", got, want)
 	}

@@ -32,7 +32,7 @@ authorization:
 scope:
   in:
     - 192.168.56.0/24        # the isolated lab subnet (VirtualBox host-only net)
-    - "*.lab.local"          # any lab hostname
+    - "*.lab.local"          # any lab hostname whose IP is in scope too
   out:
     - 192.168.56.1           # the host-only gateway/host machine — never touch
     - 192.168.56.254         # lab infrastructure box

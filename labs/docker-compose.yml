@@ -2,14 +2,13 @@
 #
 # Lance une instance d'OWASP Juice Shop sur un réseau Docker dédié « aria-lab »,
 # avec une IP fixe (172.28.0.10) pour que le périmètre de l'engagement soit
-# prévisible. Le conteneur nmap d'ARIA sera attaché à CE MÊME réseau au moment du
-# scan (option -network aria-lab de la CLI) : il peut donc joindre la cible, et
-# rien d'autre du réseau de l'hôte.
+# prévisible. Les outils d'ARIA passent par CE MÊME réseau au moment du scan (option
+# -network aria-lab de la CLI), et un filtrage ne leur laisse joindre que la cible.
 #
 # Démarrer :  docker compose -f labs/docker-compose.yml up -d
 # Arrêter  :  docker compose -f labs/docker-compose.yml --profile egress down
 #
-# Avec la passerelle d'egress scopée (nuclei et sqlmap confinés au périmètre) :
+# Avec la passerelle d'egress scopée (nuclei et sqlmap peuvent suivre un lien dans le périmètre) :
 #   docker compose -f labs/docker-compose.yml --profile egress up -d --build
 #   go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon \
 #     -network aria-lab -egress-proxy http://aria-egw:8888
