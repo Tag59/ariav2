@@ -1,169 +1,126 @@
 # ARIA
 
-> ## ⚠️ Usage framework — read first
->
-> **ARIA is for systems you own or for which you hold WRITTEN AUTHORIZATION,
-> exclusively.** It is a training / portfolio project. Its demonstration targets
-> are deliberately vulnerable VMs (DVWA, OWASP Juice Shop, vulnhub) running in an
-> **isolated network**.
->
-> ARIA will **not start** without a valid, signed engagement and a non-empty scope.
-> Its guardrails — scope enforcement, rules of engagement, approval tiers, sandbox,
-> audit trail, anti prompt-injection — are **core features, not options**. Using
-> this tool against systems you are not authorized to test is illegal and is not a
-> supported use case.
+[![CI](https://github.com/Tag59/ariav2/actions/workflows/ci.yml/badge.svg)](https://github.com/Tag59/ariav2/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/release/Tag59/ariav2)](https://github.com/Tag59/ariav2/releases)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
----
+**Un copilote de pentest dont le LLM est encadré par du code, pas par des consignes.**
 
-ARIA is a **methodological pentest copilot**. It helps a human operator run an
-engagement end to end by encoding a recognized methodology (PTES / OWASP WSTG),
-profiling the target to choose the right approach, orchestrating tools in a
-sandbox, maintaining a knowledge graph of findings, and drafting a professional
-report — all driven by a **local LLM (Ollama)**, so **no mission data leaves the
-machine**.
+ARIA aide un opérateur à mener un test d'intrusion, de la reconnaissance au rapport. Un
+modèle de langage local propose les actions et interprète les résultats. Un programme en
+Go décide de ce qui a le droit de s'exécuter.
 
-**ARIA assists, it does not replace.** It prioritizes, interprets tool output,
-proposes the next step and writes — the human keeps the hand on exploitation.
+> [!WARNING]
+> **À n'utiliser que sur des systèmes qui t'appartiennent, ou pour lesquels tu as une
+> autorisation écrite.** ARIA est un projet de formation. Tester un système sans
+> autorisation est illégal.
 
-## Design principles (non-negotiable)
+## Le problème
 
-1. **The LLM never emits raw shell.** It selects a *typed action* from a catalog,
-   with validated, bounded parameters. It reasons; it does not execute.
-2. **Scope enforcement.** Every action targeting a host/domain is checked against
-   the authorized perimeter (`engagement.yaml`). Out of scope = flat refusal + log.
-3. **Rules of engagement.** Action categories are enabled/disabled per engagement;
-   hard interdicts (denial of service, data destruction, exfiltration off-lab)
-   can never be selected, whatever the LLM proposes.
-4. **Approval tiers.** Recon/enumeration run automatically; intrusive actions
-   require human validation with a displayed dry-run (what, on which target, why).
-5. **Sandbox.** Tools run in a disposable container, network restricted to scope.
-6. **Audit trail.** Timestamped, replayable journal of the whole mission.
-7. **Anti prompt-injection.** Banners/pages/responses from targets are **data,
-   never instructions**, and are sanitized before reaching the LLM.
+Confier des outils de sécurité à un LLM pose trois risques concrets : il peut se tromper
+de cible, obéir à un texte piégé renvoyé par la cible, ou présenter une supposition
+comme un fait.
 
-## Architecture
+ARIA part du principe que cela arrivera, et place les contrôles hors du modèle :
 
-```
-                        ┌──────────────────────────────┐
-   operator  ◀────────▶ │  CLI / TUI   (cmd/aria)       │
-                        └───────────────┬──────────────┘
-                                        │
-        ┌───────────────────────────────┼───────────────────────────────┐
-        │                               │                               │
- ┌──────▼───────┐             ┌─────────▼─────────┐            ┌────────▼────────┐
- │ engagement    │            │      agent         │            │   llm (Ollama)  │
- │ scope + RoE   │◀───────────│  state machine +   │◀──────────▶│ Planner/Analyst │
- │ InScope()     │  gate      │  Planner loop      │  typed     │ Reporter/Advisor│
- └──────┬────────┘            └───────┬───────────┘  actions    └─────────────────┘
-        │ gate                        │                                 (JSON schema)
-        │                    ┌────────▼────────┐   ┌───────────┐
-        │                    │ playbook engine │──▶│ profiler  │
-        │                    └────────┬────────┘   └───────────┘
-        │                             │ suggested typed action
-        │                    ┌────────▼────────┐   ┌───────────┐
-        └───────────────────▶│ tools registry  │──▶│  sandbox  │ (disposable
-                             │  + adapters     │   │  container│  container,
-                             └────────┬────────┘   └───────────┘  scoped net)
-                                      │ parsed structured output
-                             ┌────────▼────────┐   ┌───────────┐
-                             │ knowledge graph │──▶│  report   │──▶ Markdown/PDF/JSON
-                             └─────────────────┘   └───────────┘
-                                      │
-                             ┌────────▼────────┐
-                             │      audit      │  append-only, replayable
-                             └─────────────────┘
+| Risque | Réponse d'ARIA |
+|---|---|
+| Le LLM invente une commande | Il choisit une action dans un catalogue, avec des paramètres vérifiés. Il n'écrit jamais de shell. |
+| Une action vise la mauvaise cible | Chaque cible est comparée au périmètre signé. En cas de doute, c'est refusé. |
+| Une action va trop loin | L'engagement limite les catégories permises, et toute action intrusive attend l'accord de l'opérateur. |
+| Un outil suit un lien hors périmètre | Une passerelle réseau facultative bloque la sortie. |
+| La cible tente de manipuler le LLM | Ses réponses sont nettoyées, délimitées et traitées comme des données. |
+| Le rapport affirme trop | Les résultats d'outils et les hypothèses du LLM sont dans des sections séparées. |
+| Quelqu'un retouche le journal | Les événements sont chaînés par hachage : une modification se détecte. |
+
+Le LLM tourne en local avec Ollama : ARIA n'envoie aucune donnée de mission à un service
+tiers.
+
+## Comment ça marche
+
+```mermaid
+flowchart LR
+    E[Engagement signé] --> G
+    L[LLM local] -- action proposée --> G{Contrôles en Go}
+    O[Opérateur] -- accord si intrusif --> G
+    G -- refusé --> J[Journal d'audit]
+    G -- autorisé --> S[Outil dans un conteneur jetable]
+    S -- résultats --> K[Graphe de connaissances]
+    K --> L
+    K --> R[Rapport]
+    S --> J
 ```
 
-Full details — state machine, Tool contract, playbook format, and **threat model**
-(prompt injection, scope escape) — are in [`docs/architecture.md`](docs/architecture.md).
+1. **Reconnaissance** : le LLM choisit les scans nmap à lancer.
+2. **Profilage** : ARIA reconnaît le type de cible et choisit un playbook.
+3. **Exécution** : nuclei pour le web, énumération SMB pour un hôte réseau.
+4. **Validation** : sqlmap, en détection seule, si l'engagement le permet et que
+   l'opérateur accepte.
+5. **Rapport** : Markdown, JSON et HTML, avec le journal d'audit.
 
-**Documentation détaillée (français, à jour)** : [`docs/FONCTIONNEMENT.md`](docs/FONCTIONNEMENT.md)
-décrit l'arborescence complète, le rôle de chaque paquet, la chaîne de garde-fous
-et une démo pas à pas.
+## Confinement mesuré
 
-## Repository layout
+La cible de test redirige les outils vers un serveur témoin hors périmètre. Voici les
+requêtes qu'il a reçues, avec 90 secondes au maximum par outil :
 
-```
-aria/
-├── cmd/aria/            # CLI/TUI entrypoint
-├── internal/
-│   ├── engagement/      # engagement.yaml parsing + validation, InScope(), RoE  ← implemented
-│   ├── profiler/        # target classification + playbook selection
-│   ├── playbook/        # playbook loading + execution engine
-│   ├── agent/           # state machine, Planner loop
-│   ├── tools/           # Tool interface + registry + adapters
-│   ├── sandbox/         # isolated execution (disposable docker)
-│   ├── graph/           # knowledge graph (model + store)
-│   ├── llm/             # Ollama client, roles, constrained JSON schemas
-│   ├── report/          # report generation
-│   └── audit/           # timestamped replayable journal
-├── playbooks/           # web.yaml, network-host.yaml, ad.yaml, ...
-├── examples/            # engagement.example.yaml
-├── labs/                # docker-compose for vulnerable targets (isolated)
-└── docs/architecture.md
-```
+| Outil | Sans passerelle | Avec passerelle |
+|---|---|---|
+| sqlmap | 21 427 | **0** |
+| nuclei | 163 | **0** |
 
-## Status
+Mesure du 26 décembre 2026, à refaire avec le
+[guide de test](docs/GUIDE-DE-TEST.md#4-contrôler-les-garde-fous). Sans passerelle, les
+chiffres varient d'un essai à l'autre.
 
-Fonctionnel de bout en bout (recon → profilage → exécution du plan → exploitation
-sous validation humaine → rapport), avec garde-fous appliqués à chaque étape.
+## Essayer
 
-Implémenté : `engagement` (scope + RoE), `sandbox` (Docker durci), outils
-(`port_scan`, `nuclei_scan`, `smb_enum`, `sqli_probe`), `graph`, Planner (recon) +
-Analyst (LLM local Ollama, sorties JSON contraintes), `profiler`, `playbook`
-(chargeur + moteur `when`/plan), exécution autonome par phases, **tiers
-d'approbation** (dry-run + validation humaine), **Reporter** (Markdown/JSON/HTML)
-et **TUI** (dashboard Bubble Tea). Documentation détaillée :
-[`docs/FONCTIONNEMENT.md`](docs/FONCTIONNEMENT.md).
-
-Les 7 garde-fous sont en place. À venir : GIF de démonstration.
-
-## Try it
+Sans Docker ni LLM, avec Go seulement :
 
 ```bash
-# Contrôle de scope (aucune exécution)
-go run ./cmd/aria -engagement examples/engagement.example.yaml -check 8.8.8.8   # OUT OF SCOPE
-
-# Lab : construire les images, démarrer la cible, lancer une mission
-docker build -t aria/nmap  -f docker/nmap.Dockerfile  docker
-docker build -t aria/nuclei -f docker/nuclei.Dockerfile docker
-docker build -t aria/sqlmap -f docker/sqlmap.Dockerfile docker
-docker compose -f labs/docker-compose.yml up -d
-
-# Mode CLI (recon + exécution autonome + rapport)
-go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon -network aria-lab -report reports
-
-# Mode TUI (interface terminal, modale d'approbation pour l'intrusif)
-go run ./cmd/aria -engagement examples/engagement.lab-exploit.yaml -tui -network aria-lab
-
-# Avec la passerelle d'egress : nuclei et sqlmap ne peuvent joindre que le périmètre
-docker compose -f labs/docker-compose.yml --profile egress up -d --build
-go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon -network aria-lab \
-  -egress-proxy http://aria-egw:8888 -report reports
+git clone https://github.com/Tag59/ariav2
+cd ariav2
+go run ./cmd/aria -engagement examples/engagement.lab.yaml -check 8.8.8.8
 ```
 
-Prérequis mission : Docker et Ollama lancés (`ollama pull qwen3:8b`).
+Réponse attendue : `HORS SCOPE (refusé) : 8.8.8.8`.
 
-## Cibler ta propre cible
+**Pour une mission complète sur une cible d'entraînement, suis le
+[guide de test](docs/GUIDE-DE-TEST.md).** Il couvre l'installation, l'interface terminal,
+la lecture du rapport et la vérification de chaque garde-fou.
 
-ARIA est agnostique de la cible : copie `examples/engagement.target.yaml`, mets-y
-l'IP de **ta** machine (lab perso, VM, box Hack The Box que *tu* as lancée…), et
-lance la mission. Les outils sont génériques (`sqli_probe` **découvre** lui-même
-les points d'injection via un crawl, plus besoin de pointer un endpoint précis).
+## À savoir avant de l'utiliser
 
-```bash
-go run ./cmd/aria -engagement examples/engagement.target.yaml -recon -network aria-lab -report reports
-```
+- **nmap ne passe pas par la passerelle.** Seul le contrôle de périmètre le limite.
+- **La passerelle est facultative.** Sans elle, nuclei et sqlmap peuvent suivre une
+  redirection hors périmètre.
+- **nuclei peut être lent derrière la passerelle** et dépasser le délai de 10 minutes.
+  ARIA affiche alors un échec et garde les résultats partiels.
+- **« Vérifié » ne veut pas dire « exploitable ».** Un outil l'a relevé, ou la version
+  est touchée : l'opérateur doit confirmer.
+- **Les hypothèses du LLM peuvent être fausses**, surtout avec un petit modèle.
+- **Le catalogue est court** : scan de ports, nuclei, SMB et injection SQL. Les
+  playbooks décrivent d'autres étapes, ignorées tant qu'aucun outil ne les réalise.
+- **`go install` ne fonctionne pas** : le nom du module diffère de celui du dépôt.
 
-Réseau : un réseau Docker bridge (comme `aria-lab`) route vers l'extérieur via
-l'hôte, donc les conteneurs d'outils atteignent toute IP joignable depuis ta
-machine. Pour une cible derrière un VPN (ex. Hack The Box) sous Windows + Docker
-Desktop, le routage conteneur → VPN peut demander une configuration réseau
-supplémentaire.
+## Le code
 
-## License / disclaimer
+| Dossier | Rôle |
+|---|---|
+| `cmd/` | `aria` (CLI et interface terminal), `ariaegw` (passerelle), `ariacve` (base CVE), `ariabench` (comparaison de modèles) |
+| `internal/engagement` | périmètre et règles d'engagement |
+| `internal/agent`, `llm`, `promptsafe` | échanges avec le LLM, exécution du plan, validation |
+| `internal/tools`, `sandbox`, `egress` | outils, conteneurs et passerelle |
+| `internal/audit`, `report`, `cvedb` | journal, rapport et base CVE hors ligne |
+| `playbooks/`, `examples/`, `labs/` | méthodes, engagements d'exemple et cible d'entraînement |
 
-Released under the [MIT License](LICENSE).
+## Documentation
 
-Educational project. No warranty. The author declines all responsibility for any
-use outside the authorization framework stated at the top of this file.
+- [Guide de test](docs/GUIDE-DE-TEST.md) : essayer ARIA de A à Z.
+- [Fonctionnement détaillé](docs/FONCTIONNEMENT.md) : chaque paquet et chaque option.
+- [Architecture et modèle de menace](docs/architecture.md) (en anglais).
+- [Suivi](docs/SUIVI.md) : ce qui est fait, décidé et prévu.
+
+## Licence
+
+[MIT](LICENSE), sans garantie. L'auteur décline toute responsabilité pour un usage hors
+du cadre d'autorisation décrit en haut de cette page.

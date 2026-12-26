@@ -22,12 +22,15 @@ La cible est visible sur http://127.0.0.1:3000 pendant la démo.
 
 ## Lancer une reconnaissance ARIA contre le lab
 
-Prérequis : Docker lancé, image nmap construite (`docker build -t aria/nmap docker`),
+Prérequis : Docker lancé, image nmap construite (`docker build -t aria/nmap -f docker/nmap.Dockerfile docker`),
 Ollama lancé avec le modèle voulu (`ollama pull qwen3:8b`).
 
 ```bash
 go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon -network aria-lab
 ```
 
-Le conteneur nmap est attaché au réseau `aria-lab` : il peut joindre la cible, et
-rien d'autre. Toute cible hors du périmètre défini dans l'engagement est refusée.
+Le conteneur nmap est attaché au réseau `aria-lab`, d'où il joint la cible. ARIA refuse
+toute cible hors du périmètre défini dans l'engagement.
+
+Parcours complet, avec l'interface terminal et les garde-fous :
+[guide de test](../docs/GUIDE-DE-TEST.md).

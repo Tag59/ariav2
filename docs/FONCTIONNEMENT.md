@@ -459,6 +459,8 @@ Détails complets : voir `architecture.md` (§ threat model).
 
 ## 8. Démo pas à pas
 
+Pour un premier essai, suis plutôt le [guide de test](GUIDE-DE-TEST.md), plus détaillé.
+
 Prérequis : Docker lancé, Ollama lancé, modèle récupéré (`ollama pull qwen3:8b`),
 images nmap et nuclei construites.
 

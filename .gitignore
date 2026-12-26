@@ -11,7 +11,7 @@ coverage.*
 
 # Mission artifacts — never commit real engagement data or reports
 /engagement.yaml
-/reports/
+/reports*/
 
 # Base CVE et flux NVD (volumineux, reconstruits avec ariacve)
 /data/
