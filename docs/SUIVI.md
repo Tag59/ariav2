@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (egress réel et base CVE hors ligne, PR #3 et #4 mergées).
+Dernière mise à jour : 2026-12-26 (PR #1 à #5 mergées).
 
 ## État courant
 
@@ -88,7 +88,7 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
   BaseReelle -v`.
 - Fusion des doublons corrigée : le même titre sur deux ports restait un seul finding.
 
-### Abandon silencieux de nuclei (branche `fix-nuclei-abandon`)
+### Abandon silencieux de nuclei (branche `fix-nuclei-abandon`, PR #5)
 
 Quand la cible tombe en plein scan, nuclei l'abandonne et sort en code 0 : ARIA
 affichait « exécuté » sans résultat. L'abandon est maintenant un « échec (cible devenue
@@ -98,7 +98,7 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 
 ## En cours
 
-- PR `fix-nuclei-abandon` à relire et merger.
+- (rien) — PR #1 à #5 mergées sur `main`.
 
 ## À faire (feuille de route)
 
