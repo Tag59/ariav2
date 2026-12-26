@@ -384,7 +384,8 @@ une action — qui échouera ensuite aux étapes 3-4.
 ### 6.10 `tui` — interface terminal
 
 - Dashboard Bubble Tea qui déroule la mission **en direct** : phases, hôtes/
-  services, findings colorés par sévérité, journal.
+  services, findings colorés par sévérité, journal. Une supposition du LLM non
+  corroborée porte la mention « hypothèse ».
 - La mission tourne dans une goroutine qui communique avec l'interface uniquement
   par messages ; l'`agent` l'alimente via les hooks `Planner.OnStep` /
   `Executor.OnStep`.
@@ -525,8 +526,7 @@ CLI recon · banc d'évaluation multi-modèles (ariabench) · **journal d'audit
 (JSONL rejouable)** · lab. Démo bout-en-bout fonctionnelle (recon → profil → plan
 → nuclei → exploitation sous validation humaine → rapport + journal d'audit).
 
-**Les 7 garde-fous sont en place.** Suite envisagée : GIF de démonstration
-(capture TUI) ;
+**Les 7 garde-fous sont en place.** Suite envisagée :
 génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 
 **Egress confiné au scope (nouveau).** Les outils HTTP qui suivent liens/

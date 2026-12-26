@@ -98,7 +98,7 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 
 ## En cours
 
-- (rien) — PR #1 à #8 mergées sur `main`.
+- PR `demo-tui` à relire et merger.
 
 ## À faire (feuille de route)
 
@@ -129,7 +129,8 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 - [x] Version v0.1.0 publiée sur GitHub.
 - [x] Licence MIT (PR #7, postérieure à la v0.1.0).
 - [x] README réécrit et guide de test ([`GUIDE-DE-TEST.md`](GUIDE-DE-TEST.md), PR #8).
-- [ ] GIF de démonstration (capture TUI) dans le README.
+- [x] GIF de démonstration dans le README, et affichage de la TUI corrigé (fenêtre de
+      validation coupée, hypothèses non signalées, fin de mission tronquée).
 - [ ] Génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 
 ## Décisions notables

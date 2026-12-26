@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/Tag59/aria/internal/graph"
 )
 
 var frames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
@@ -18,6 +20,8 @@ var (
 	muted    = lipgloss.NewStyle().Foreground(lipgloss.Color("244"))
 	okStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Bold(true)
 	errStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Bold(true)
+
+	hypStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Italic(true)
 
 	sevBadge = map[string]lipgloss.Style{
 		"critical": badge("196", "231"),
@@ -47,7 +51,7 @@ func (m model) View() string {
 
 	// Modale d'approbation : prend tout l'écran pour une décision claire.
 	if m.pending != nil {
-		return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, m.renderModal())
+		return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, m.renderModal(w))
 	}
 
 	header := titleStyle.Width(w - 2).Render("ARIA — " + m.cfg.Eng.Name)
@@ -92,10 +96,10 @@ func (m model) View() string {
 
 	footer := muted.Render("q : quitter")
 	if m.done && len(m.reports) > 0 {
-		footer = muted.Render("Rapport : "+strings.Join(m.reports, ", ")) + "   " + footer
+		footer = muted.Render("Rapport : "+strings.Join(m.reports, ", ")) + "\n" + footer
 	}
 	if m.done && m.rootHash != "" {
-		footer = muted.Render("Hash racine audit : "+m.rootHash) + "   " + footer
+		footer = muted.Render("Hash racine audit : "+m.rootHash) + "\n" + footer
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, header, "", status, badges, "", cols, logBox, footer)
@@ -117,11 +121,17 @@ func (m model) renderFindings(width int) string {
 		if f.Port != 0 {
 			cible = fmt.Sprintf("%s:%d", f.Host, f.Port)
 		}
-		max := width - 16
-		if max > 8 && len(titre) > max {
-			titre = titre[:max-1] + "…"
+		suite := " " + muted.Render(cible)
+		if f.Provenance == graph.ProvHypothesis {
+			// Proposé par le LLM et non corroboré : à ne pas confondre avec un résultat.
+			suite += " " + hypStyle.Render("hypothèse")
 		}
-		lines = append(lines, tag.Render(strings.ToUpper(f.Severity[:1]))+" "+titre+" "+muted.Render(cible))
+		// 6 = marges du cadre (2), pastille (3) et espace (1).
+		max := width - 6 - lipgloss.Width(suite)
+		if t := []rune(titre); max > 8 && len(t) > max {
+			titre = string(t[:max-1]) + "…"
+		}
+		lines = append(lines, tag.Render(strings.ToUpper(f.Severity[:1]))+" "+titre+suite)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -147,15 +157,23 @@ func (m model) renderHosts(width int) string {
 	return strings.Join(lines, "\n")
 }
 
-func (m model) renderModal() string {
+// renderModal affiche l'action à approuver dans un terminal de w colonnes. Rien ne doit
+// en dépasser : l'opérateur décide sur ce qu'il lit.
+func (m model) renderModal(w int) string {
 	dr := m.pending
+	largeur := min(w-modalStyle.GetHorizontalFrameSize(), 90)
+	ligne := func(etiquette, texte string) string {
+		e := muted.Render(etiquette) + " "
+		return lipgloss.JoinHorizontal(lipgloss.Top, e,
+			lipgloss.NewStyle().Width(largeur-lipgloss.Width(e)).Render(texte)) + "\n"
+	}
 	var b strings.Builder
 	b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("214")).
 		Render("⚠  VALIDATION REQUISE — action intrusive") + "\n\n")
-	fmt.Fprintf(&b, "%s %s (%s)\n", muted.Render("action   :"), dr.Action, dr.Category)
-	fmt.Fprintf(&b, "%s %s\n", muted.Render("cible(s) :"), strings.Join(dr.Targets, ", "))
-	fmt.Fprintf(&b, "%s %s\n", muted.Render("pourquoi :"), dr.Rationale)
-	fmt.Fprintf(&b, "%s\n%s\n\n", muted.Render("commande :"), wrap(strings.Join(dr.Command, " "), 70))
+	b.WriteString(ligne("action   :", fmt.Sprintf("%s (%s)", dr.Action, dr.Category)))
+	b.WriteString(ligne("cible(s) :", strings.Join(dr.Targets, ", ")))
+	b.WriteString(ligne("pourquoi :", dr.Rationale))
+	fmt.Fprintf(&b, "%s\n%s\n\n", muted.Render("commande :"), wrap(strings.Join(dr.Command, " "), largeur))
 	b.WriteString(okStyle.Render("[y] exécuter") + "    " + errStyle.Render("[n] refuser"))
 	return modalStyle.Render(b.String())
 }
