@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (PR #1 à #6 mergées).
+Dernière mise à jour : 2026-12-26 (PR #1 à #7 mergées, v0.1.0 publiée).
 
 ## État courant
 
@@ -98,7 +98,7 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 
 ## En cours
 
-- (rien) — PR #1 à #6 mergées sur `main`.
+- (rien) — PR #1 à #7 mergées sur `main`.
 
 ## À faire (feuille de route)
 
@@ -126,6 +126,8 @@ des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 - [x] CI GitHub Actions (gofmt, vet, build, test).
 - [x] Job `govulncheck` en CI (PR #6), avec le passage à Go 1.27.5 (5 vulnérabilités de la
       bibliothèque standard touchaient le code compilé en 1.27.3).
+- [x] Version v0.1.0 publiée sur GitHub.
+- [x] Licence MIT (PR #7, postérieure à la v0.1.0).
 - [ ] GIF de démonstration (capture TUI) dans le README.
 - [ ] Génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 
