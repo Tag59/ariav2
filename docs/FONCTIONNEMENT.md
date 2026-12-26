@@ -79,6 +79,7 @@ aria/
 │   ├── sandbox/                # ✅ exécution isolée jetable
 │   │   ├── sandbox.go          #   interface Runner + Spec + Result + NetworkPolicy
 │   │   ├── docker.go           #   DockerRunner durci (buildArgs, Run, Available)
+│   │   ├── garde.go            #   gardien réseau : l'outil ne joint que sa cible
 │   │   ├── docker_test.go
 │   │   └── integration_test.go #   test avec Docker réel (skippe sinon)
 │   │
@@ -158,6 +159,7 @@ aria/
 │   └── README.md
 │
 ├── docker/
+│   ├── garde.Dockerfile        # image aria/garde (nftables), filtrage réseau
 │   ├── nmap.Dockerfile         # image aria/nmap (Alpine + nmap, non-root)
 │   ├── nuclei.Dockerfile       # image aria/nuclei (nuclei + templates embarqués)
 │   └── sqlmap.Dockerfile       # image aria/sqlmap (sqlmap, détection seule)
@@ -277,10 +279,13 @@ une action — qui échouera ensuite aux étapes 3-4.
   `Spec` sandboxé à exécuter.
 - **`Registry`** : enregistrement sans doublon, `Get`, `List` (trié).
 - **`EnforceScope`** : vérifie chaque cible d'une invocation via `InScope`.
+- **`ConfineTargets`** : fixe les adresses que l'action pourra joindre (`Spec.Allow`). Un
+  nom est résolu une seule fois, et toutes ses adresses doivent être dans le périmètre.
 - **`port_scan`** (adapter nmap) :
   - `Prepare` : `target` obligatoire (refus des **CIDR** — le scope se vérifie
     cible par cible), `ports` (preset borné), `timing` (T2–T4), `service_detection`.
-    Construit la commande `nmap -sT -Pn -T… [ports] [-sV] -oX - target`.
+    Construit la commande `nmap -n -sT -Pn -T… [ports] [-sV] -oX - target`.
+    - `-n` : pas de résolution inverse, le DNS étant bloqué ;
     - `-sT` : scan TCP connect (pas besoin de privilège) ;
     - `-Pn` : pas de ping préalable (les VMs de lab bloquent souvent l'ICMP) ;
     - `-oX -` : sortie XML sur stdout, pour un parsing fiable.
@@ -463,13 +468,14 @@ Détails complets : voir `architecture.md` (§ threat model).
 Pour un premier essai, suis plutôt le [guide de test](GUIDE-DE-TEST.md), plus détaillé.
 
 Prérequis : Docker lancé, Ollama lancé, modèle récupéré (`ollama pull qwen3:8b`),
-images nmap et nuclei construites.
+images ARIA construites.
 
 ```bash
 # 1. Construire les images (une fois)
 docker build -t aria/nmap -f docker/nmap.Dockerfile docker
 docker build -t aria/nuclei -f docker/nuclei.Dockerfile docker
 docker build -t aria/sqlmap -f docker/sqlmap.Dockerfile docker
+docker build -t aria/garde -f docker/garde.Dockerfile docker
 
 # 2. Démarrer le lab (OWASP Juice Shop sur le réseau isolé aria-lab)
 docker compose -f labs/docker-compose.yml up -d
@@ -529,7 +535,14 @@ CLI recon · banc d'évaluation multi-modèles (ariabench) · **journal d'audit
 **Les 7 garde-fous sont en place.** Suite envisagée :
 génération PDF dédiée (le HTML s'imprime en PDF pour l'instant).
 
-**Egress confiné au scope (nouveau).** Les outils HTTP qui suivent liens/
+**Confinement réseau obligatoire.** Un outil attaché à un réseau ordinaire partage la pile
+réseau d'un conteneur « gardien » (`internal/sandbox/garde.go`), dont les règles nftables
+n'autorisent que les adresses vérifiées de sa cible. Le DNS est bloqué ; un nom vérifié
+passe par `/etc/hosts`. L'outil n'a pas le droit de modifier les règles, et si elles ne se
+chargent pas il ne démarre pas. Il n'y a pas d'option pour s'en passer. Conséquence : un
+périmètre qui ne liste que des noms doit aussi lister leurs adresses.
+
+**Passerelle d'egress (facultative).** Les outils HTTP qui suivent liens/
 redirections/formulaires (`nuclei`, `sqlmap`) sont forcés de sortir par une
 **passerelle d'egress** (`cmd/ariaegw`, image `aria/egw`) dont la seule politique
 est `engagement.InScope` : hôte **et** IP résolues hors périmètre ⇒ refus (403).
@@ -547,10 +560,9 @@ nmap reste sur `-network` ; les outils HTTP passent sur `-egress-network` (défa
 `aria-internal`). ARIA refuse de démarrer si ce réseau n'est pas `internal`. La
 passerelle applique l'engagement désigné par `ARIA_ENGAGEMENT_FILE` : ce doit être le
 même que celui de la CLI. Test avec les images réelles :
-`ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
+`ARIA_EGRESS_IT=1 go test ./internal/tools -run 'EgressReel|NmapReel' -v`.
 
-`nmap` n'est pas proxifié (il ne suit aucun lien, sa cible unique est déjà filtrée
-par `InScope`) ; le confinement L3 de nmap reste une extension documentée.
+`nmap` ne passe pas par la passerelle : c'est le gardien qui le limite à sa cible.
 
 **Provenance des findings (nouveau).** Chaque finding porte une provenance
 (`llm_hypothesis` / `tool` / `verified`). Un réconciliateur déterministe (hors LLM)
@@ -582,5 +594,4 @@ un prompt (versions, bannières, noms d'hôte rDNS) passe par `internal/promptsa
 neutralisation des CR/LF et caractères de contrôle, longueur bornée, et
 encadrement par des délimiteurs à nonce aléatoire par prompt.
 
-**Raffinements connus restants** : balayage de sous-réseau vérifié bloc par bloc ;
-confinement L3 (NAT scopé) de l'egress de nmap.
+**Raffinements connus restants** : balayage de sous-réseau vérifié bloc par bloc.

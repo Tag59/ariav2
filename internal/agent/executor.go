@@ -62,6 +62,9 @@ func (e *Executor) ExecutePlaybook(ctx context.Context, store *graph.Store, h gr
 			if err := tools.EnforceScope(e.eng, inv); err != nil {
 				return steps, err
 			}
+			if err := tools.ConfineTargets(e.eng, &inv, nil); err != nil {
+				return steps, err
+			}
 
 			// Tiers d'approbation : une action intrusive (marquée requires_approval,
 			// ou de catégorie exploitation/post_exploit) exige une validation humaine

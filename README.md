@@ -33,7 +33,7 @@ ARIA part du principe que cela arrivera, et place les contrôles hors du modèle
 | Le LLM invente une commande | Il choisit une action dans un catalogue, avec des paramètres vérifiés. Il n'écrit jamais de shell. |
 | Une action vise la mauvaise cible | Chaque cible est comparée au périmètre signé. En cas de doute, c'est refusé. |
 | Une action va trop loin | L'engagement limite les catégories permises, et toute action intrusive attend l'accord de l'opérateur. |
-| Un outil suit un lien hors périmètre | Une passerelle réseau facultative bloque la sortie. |
+| Un outil suit un lien hors périmètre | Un filtrage réseau obligatoire ne lui laisse joindre que sa cible. |
 | La cible tente de manipuler le LLM | Ses réponses sont nettoyées, délimitées et traitées comme des données. |
 | Le rapport affirme trop | Les résultats d'outils et les hypothèses du LLM sont dans des sections séparées. |
 | Quelqu'un retouche le journal | Les événements sont chaînés par hachage : une modification se détecte. |
@@ -68,13 +68,13 @@ flowchart LR
 La cible de test redirige les outils vers un serveur témoin hors périmètre. Voici les
 requêtes qu'il a reçues, avec 90 secondes au maximum par outil :
 
-| Outil | Sans passerelle | Avec passerelle |
-|---|---|---|
-| sqlmap | 15 852 | **0** |
-| nuclei | 153 | **0** |
+| Outil | Lancé sans ARIA | Avec ARIA | Avec ARIA et la passerelle |
+|---|---|---|---|
+| sqlmap | 13 941 | **0** | **0** |
+| nuclei | 138 | **0** | **0** |
 
 Mesure du 26 décembre 2026, à refaire avec le
-[guide de test](docs/GUIDE-DE-TEST.md#4-contrôler-les-garde-fous). Sans passerelle, les
+[guide de test](docs/GUIDE-DE-TEST.md#4-contrôler-les-garde-fous). Sans ARIA, les
 chiffres varient d'un essai à l'autre.
 
 ## Essayer
@@ -95,9 +95,11 @@ la lecture du rapport et la vérification de chaque garde-fou.
 
 ## À savoir avant de l'utiliser
 
-- **nmap ne passe pas par la passerelle.** Seul le contrôle de périmètre le limite.
-- **La passerelle est facultative.** Sans elle, nuclei et sqlmap peuvent suivre une
-  redirection hors périmètre.
+- **Chaque outil ne joint que sa cible.** Le filtrage est automatique, DNS compris, et
+  sans lui l'outil ne démarre pas. Il demande l'image `aria/garde`.
+- **Un nom d'hôte ne suffit pas.** Son adresse IP doit aussi figurer dans le périmètre.
+- **La passerelle est facultative.** Elle ouvre à nuclei et sqlmap tout le périmètre, au
+  lieu de la seule cible, et note les sorties refusées.
 - **« Vérifié » ne veut pas dire « exploitable ».** Un outil l'a relevé, ou la version
   est touchée : l'opérateur doit confirmer.
 - **Les hypothèses du LLM peuvent être fausses**, surtout avec un petit modèle.

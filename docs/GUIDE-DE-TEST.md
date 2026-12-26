@@ -50,7 +50,10 @@ La première cible est refusée (`HORS SCOPE (refusé)`), la seconde acceptée
 docker build -t aria/nmap   -f docker/nmap.Dockerfile   docker
 docker build -t aria/nuclei -f docker/nuclei.Dockerfile docker
 docker build -t aria/sqlmap -f docker/sqlmap.Dockerfile docker
+docker build -t aria/garde  -f docker/garde.Dockerfile  docker
 ```
+
+`aria/garde` sert au filtrage réseau : sans elle, ARIA refuse de lancer un scan.
 
 **Démarrer la cible :**
 
@@ -125,7 +128,8 @@ construit ses pages en JavaScript, que l'outil ne parcourt pas.
 
 ### Avec la passerelle
 
-nuclei et sqlmap ne peuvent alors joindre que le périmètre. C'est le mode le plus sûr :
+Sans elle, chaque outil ne peut joindre que sa cible. Avec elle, nuclei et sqlmap peuvent
+suivre un lien vers une autre machine du périmètre, et les sorties refusées sont notées :
 
 ```bash
 docker compose -f labs/docker-compose.yml --profile egress up -d --build
@@ -189,15 +193,17 @@ Le premier est `intègre`, la copie est `ALTÉRÉ`. Quelqu'un qui réécrirait t
 journal pourrait recalculer la chaîne : note le hash racine affiché en fin de mission et
 passe-le avec `-root <hash>`.
 
-**La passerelle bloque ce qui sort du périmètre.** Le test compare les outils avec et
-sans passerelle, face à un serveur témoin hors périmètre. Compte deux à trois minutes :
+**Rien ne sort du périmètre.** Le test place un serveur témoin hors périmètre et compte
+les requêtes qu'il reçoit : outils lancés sans ARIA, puis avec ARIA, puis avec la
+passerelle. Compte deux à trois minutes :
 
 ```bash
 docker build -t aria/egw -f docker/egw.Dockerfile .
-ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v
+ARIA_EGRESS_IT=1 go test ./internal/tools -run 'EgressReel|NmapReel' -v
 ```
 
-Les lignes `confine` doivent afficher `canari=0`.
+Les cas `gardien` et `passerelle` doivent afficher `canari=0`. Les cas `temoin` ne sont pas
+protégés : leur canari reçoit des requêtes, ce qui prouve que le test mesure bien une fuite.
 
 ## Tout arrêter
 
@@ -214,4 +220,6 @@ Arrête aussi `ollama serve` avec `Ctrl+C` si tu l'as lancé toi-même.
 | `Ollama injoignable` | Vérifie qu'Ollama tourne. Sur processeur, un gros modèle peut dépasser le délai de 120 s : prends `llama3.1`. |
 | `échec (cible devenue injoignable…)` | Juice Shop s'est arrêté pendant le scan. Attends qu'il revienne et relance. |
 | `échec (délai dépassé…)` | L'outil a été coupé. Le rapport est partiel. |
+| `image aria/garde:latest absente` | Construis-la, voir l'étape 2. |
+| `résolue en …, HORS SCOPE` | Le nom est autorisé mais pas son adresse : ajoute l'IP à `scope.in` si elle fait partie de la mission. |
 | `Pool overlaps with other one` | Change le réseau du lab, voir l'étape 2. |

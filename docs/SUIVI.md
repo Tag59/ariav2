@@ -108,9 +108,32 @@ des 25 emplacements. La passerelle envoie maintenant un en-tête `Proxy-Agent`.
 - `EgressReel` : 7 154 requêtes de nuclei à travers la passerelle, 0 hors périmètre (2 121
   auparavant, le scan se figeant en route).
 
+### Confinement réseau obligatoire (branche `confinement-reseau`)
+
+nmap n'était limité que par le contrôle de périmètre, et nuclei et sqlmap aussi sans
+passerelle. Désormais, tout outil placé sur un réseau ordinaire tourne derrière un gardien
+nftables qui ne lui laisse joindre que sa cible vérifiée. Le DNS est bloqué, et sans
+filtrage chargé l'outil ne démarre pas.
+
+| Outil  | Requêtes au canari sans ARIA | gardien | passerelle |
+|--------|-----------------------------:|--------:|-----------:|
+| sqlmap | 13 941 | 0 | 0 |
+| nuclei | 138    | 0 | 0 |
+
+- nmap dirigé exprès vers le canari : 0 requête, ports annoncés « filtrés ».
+- L'énumération SMB et les noms vérifiés passent ; les autres noms ne se résolvent pas.
+- Changement de comportement : un périmètre fait seulement de noms doit aussi lister leurs
+  adresses. nmap ne relève plus le nom DNS inverse (`-n`).
+
+Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run 'EgressReel|NmapReel' -v`.
+
+**Défaut antérieur trouvé au passage, non corrigé ici** : derrière la passerelle, nuclei ne
+s'arrête plus quand la cible disparaît. `AbandonReel/abandon-passerelle` échoue aussi sur
+`main` (2 essais sur 2). ARIA affiche alors « échec (délai dépassé) » au bout de 10 min.
+
 ## En cours
 
-- (rien) — PR #1 à #10 mergées sur `main`.
+- PR `confinement-reseau` ouverte, à relire.
 
 ## À faire (feuille de route)
 
@@ -129,7 +152,8 @@ des 25 emplacements. La passerelle envoie maintenant un en-tête `Proxy-Agent`.
 
 ### P2 — Capacités
 - [x] `sqli_probe` générique (découverte par crawl ; déjà en place dans le playbook).
-- [ ] Confinement L3 de l'egress de nmap (passerelle NAT scopée).
+- [x] Confinement réseau de tous les outils, nmap compris (gardien nftables).
+- [ ] Passerelle : nuclei doit s'arrêter quand la cible disparaît.
 
 ### P3 — Présentation / outillage
 - [x] CI GitHub Actions (gofmt, vet, build, test).
@@ -152,8 +176,8 @@ des 25 emplacements. La passerelle envoie maintenant un en-tête `Proxy-Agent`.
 - Vérification CVE : approche **hybride** (réconciliateur léger + interface
   `Verifier` extensible) plutôt qu'une base CVE lourde d'emblée.
 - Egress : **passerelle proxy scopée** réutilisant `InScope` + doc honnête, plutôt
-  qu'un filtrage L3 par IP côté hôte (reporté en P2 pour nmap).
+  qu'un filtrage L3 par IP côté hôte.
 - CLI : flag `-egress-proxy <url>` (passerelle montée par compose/déploiement)
   plutôt qu'un `-egress-gateway` auto-lançant un conteneur.
-- `nmap` non proxifié : il ne suit aucun lien, sa cible unique est déjà filtrée par
-  `InScope` ; le confinement L3 reste une extension documentée.
+- Confinement réseau : obligatoire, sans option, et limité à la cible du scan plutôt qu'à
+  tout le périmètre. Les règles vivent dans un conteneur, rien ne change sur l'hôte.

@@ -16,6 +16,10 @@ func TestPolitiquesReseau_SepareScanEtHTTP(t *testing.T) {
 	if scan.NetworkName != "aria-lab" || web.NetworkName != "aria-internal" {
 		t.Fatalf("scan=%+v web=%+v", scan, web)
 	}
+	// Seul le réseau de la passerelle dispense du gardien.
+	if scan.Internal || !web.Internal {
+		t.Fatalf("scan=%+v web=%+v", scan, web)
+	}
 }
 
 // Sans passerelle, tous les outils partagent -network (comportement historique).

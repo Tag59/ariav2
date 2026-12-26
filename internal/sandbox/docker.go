@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -32,6 +33,8 @@ type DockerConfig struct {
 	// DefaultNetwork s'applique aux exécutions dont le Spec laisse Network.Mode
 	// vide. Par défaut NetNone (aucun réseau) — choix sûr.
 	DefaultNetwork NetworkPolicy
+	// GuardImage est l'image du gardien réseau. Vide = ImageGardeParDefaut.
+	GuardImage string
 	// SeccompProfile est un chemin vers un profil seccomp JSON. Vide = profil
 	// Docker par défaut (déjà restrictif). "unconfined" est refusé.
 	SeccompProfile string
@@ -61,6 +64,9 @@ type DockerRunner struct {
 func NewDockerRunner(cfg DockerConfig) (*DockerRunner, error) {
 	if cfg.Binary == "" {
 		cfg.Binary = "docker"
+	}
+	if cfg.GuardImage == "" {
+		cfg.GuardImage = ImageGardeParDefaut
 	}
 	if cfg.DefaultNetwork.Mode == "" {
 		cfg.DefaultNetwork.Mode = NetNone
@@ -120,7 +126,7 @@ func (r *DockerRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	name, err := nomConteneur()
+	name, err := nomConteneur("aria-run-")
 	if err != nil {
 		return Result{}, err
 	}
@@ -130,6 +136,27 @@ func (r *DockerRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 	if timeout <= 0 {
 		timeout = r.cfg.DefaultTimeout
 	}
+
+	net := spec.Network
+	if net.Mode == "" {
+		net = r.cfg.DefaultNetwork
+	}
+	if net.Mode == NetIsolated {
+		if net.Internal {
+			if err := r.RequireInternalNetwork(ctx, net.NetworkName); err != nil {
+				return Result{}, err
+			}
+		} else {
+			garde, err := r.demarrerGarde(ctx, net.NetworkName, spec.Allow, timeout+time.Minute)
+			if err != nil {
+				return Result{}, err
+			}
+			// Échec sans conséquence : l'outil est terminé et le gardien expire seul.
+			defer func() { _ = r.supprimer(garde) }()
+			args[slices.Index(args, "--network")+1] = "container:" + garde
+		}
+	}
+
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -177,12 +204,12 @@ func (r *DockerRunner) Run(ctx context.Context, spec Spec) (Result, error) {
 }
 
 // nomConteneur génère un nom unique, qui permet de supprimer le conteneur au délai.
-func nomConteneur() (string, error) {
+func nomConteneur(prefixe string) (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("sandbox : nom de conteneur : %w", err)
 	}
-	return "aria-run-" + hex.EncodeToString(b), nil
+	return prefixe + hex.EncodeToString(b), nil
 }
 
 // supprimer arrête et retire un conteneur ; il est normal qu'il ait déjà disparu.
@@ -260,6 +287,10 @@ func (r *DockerRunner) buildArgs(spec Spec) ([]string, error) {
 		norm = strings.TrimPrefix(norm, "CAP_")
 		if !allowedCaps[norm] {
 			return nil, fmt.Errorf("sandbox : la capability %q n'est pas dans la liste blanche", c)
+		}
+		if norm == "NET_RAW" && net.Mode == NetIsolated {
+			// Un socket AF_PACKET émet sous nftables : il contournerait le gardien.
+			return nil, errors.New("sandbox : NET_RAW est refusé sur un réseau, il contournerait le filtrage")
 		}
 		args = append(args, "--cap-add", norm)
 	}

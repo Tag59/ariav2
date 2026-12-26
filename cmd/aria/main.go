@@ -169,7 +169,8 @@ func verifierCible(eng *engagement.Engagement, cible string) {
 
 // politiquesReseau choisit le réseau de chaque famille d'outils. nmap doit joindre
 // la cible en direct (-network). Les outils HTTP font de même sans passerelle ; avec
-// une passerelle, ils tournent sur egressNetwork, d'où elle est la seule issue.
+// une passerelle, ils tournent sur egressNetwork, d'où elle est la seule issue. Hors de
+// ce réseau interne, le gardien du bac à sable limite chaque outil à sa cible.
 func politiquesReseau(network, egressProxy, egressNetwork string) (scan, web sandbox.NetworkPolicy, err error) {
 	scan = sandbox.NetworkPolicy{Mode: sandbox.NetNone}
 	if network != "" {
@@ -182,7 +183,7 @@ func politiquesReseau(network, egressProxy, egressNetwork string) (scan, web san
 	if egressNetwork == "" || egressNetwork == network {
 		return scan, scan, fmt.Errorf("-egress-proxy exige un -egress-network interne, distinct de -network (reçu %q)", egressNetwork)
 	}
-	return scan, sandbox.NetworkPolicy{Mode: sandbox.NetIsolated, NetworkName: egressNetwork}, nil
+	return scan, sandbox.NetworkPolicy{Mode: sandbox.NetIsolated, NetworkName: egressNetwork, Internal: true}, nil
 }
 
 // construireExecution bâtit le runner (bac à sable Docker) et le registre d'outils
@@ -198,6 +199,11 @@ func construireExecution(ctx context.Context, network, image, nucleiImage, sqlma
 	}
 	if err := runner.Available(ctx); err != nil {
 		return nil, nil, fmt.Errorf("Docker requis : %w", err)
+	}
+	if netScan.Mode == sandbox.NetIsolated {
+		if err := runner.RequireGuard(ctx); err != nil {
+			return nil, nil, err
+		}
 	}
 	if egressProxy != "" {
 		if err := runner.RequireInternalNetwork(ctx, netHTTP.NetworkName); err != nil {
@@ -256,7 +262,9 @@ func lancerRecon(eng *engagement.Engagement, model, network, image, nucleiImage,
 	if network == "" {
 		fmt.Println("\n⚠ Aucun -network fourni : le scan n'aura pas d'accès réseau et ne trouvera rien.")
 	} else if egressProxy == "" {
-		fmt.Println("\n⚠ -network fourni sans -egress-proxy : la sortie des outils HTTP n'est pas confinée au périmètre au niveau réseau (seul InScope protège). Voir docs/architecture.md §5.4.")
+		fmt.Println("\n→ Confinement réseau actif : chaque outil ne peut joindre que sa cible.")
+	} else {
+		fmt.Println("\n→ Confinement réseau actif : nmap ne peut joindre que sa cible, les outils HTTP que le périmètre (passerelle).")
 	}
 	runner, reg, err := construireExecution(ctx, network, image, nucleiImage, sqlmapImage, egressProxy, egressNetwork)
 	if err != nil {

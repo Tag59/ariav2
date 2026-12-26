@@ -117,10 +117,11 @@ func (p *PortScan) Prepare(params map[string]any) (Invocation, error) {
 	}
 
 	// Construction de la commande.
+	//   -n  : pas de résolution inverse (le DNS est bloqué dans le bac à sable)
 	//   -sT : scan TCP connect (pas besoin de NET_RAW)
 	//   -Pn : ne pas "pinger" avant (les VMs de lab bloquent souvent l'ICMP)
 	//   -oX - : sortie XML sur stdout, pour un parsing fiable
-	argv := []string{"nmap", "-sT", "-Pn", "-" + timing}
+	argv := []string{"nmap", "-n", "-sT", "-Pn", "-" + timing}
 	argv = append(argv, portsArgs...)
 	if serviceDetection {
 		argv = append(argv, "-sV")
