@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (PR #1 à #9 mergées, v0.1.0 publiée).
+Dernière mise à jour : 2026-12-26 (PR #1 à #10 mergées, v0.1.1 publiée).
 
 ## État courant
 
@@ -96,7 +96,7 @@ injoignable, résultats partiels) ». Derrière la passerelle, nuclei prenait le
 des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 `ARIA_EGRESS_IT=1 go test ./internal/tools -run AbandonReel -v`.
 
-### nuclei figé derrière la passerelle (branche `fix-passerelle-nuclei`)
+### nuclei figé derrière la passerelle (branche `fix-passerelle-nuclei`, PR #10)
 
 Le scan s'arrêtait à 32 % et finissait coupé à 10 min. Cause, lue dans la pile de nuclei :
 ses requêtes brutes (bibliothèque rawhttp 0.1.91) lisent 5 octets après la ligne d'état du
@@ -110,7 +110,7 @@ des 25 emplacements. La passerelle envoie maintenant un en-tête `Proxy-Agent`.
 
 ## En cours
 
-- PR `fix-passerelle-nuclei` à relire et merger.
+- (rien) — PR #1 à #10 mergées sur `main`.
 
 ## À faire (feuille de route)
 
@@ -135,8 +135,8 @@ des 25 emplacements. La passerelle envoie maintenant un en-tête `Proxy-Agent`.
 - [x] CI GitHub Actions (gofmt, vet, build, test).
 - [x] Job `govulncheck` en CI (PR #6), avec le passage à Go 1.27.5 (5 vulnérabilités de la
       bibliothèque standard touchaient le code compilé en 1.27.3).
-- [x] Version v0.1.0 publiée sur GitHub.
-- [x] Licence MIT (PR #7, postérieure à la v0.1.0).
+- [x] Versions v0.1.0 et v0.1.1 publiées sur GitHub.
+- [x] Licence MIT (PR #7, incluse depuis la v0.1.1).
 - [x] README réécrit et guide de test ([`GUIDE-DE-TEST.md`](GUIDE-DE-TEST.md), PR #8).
 - [x] GIF de démonstration dans le README, et affichage de la TUI corrigé (fenêtre de
       validation coupée, hypothèses non signalées, fin de mission tronquée, PR #9).
