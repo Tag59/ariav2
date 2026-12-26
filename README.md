@@ -70,8 +70,8 @@ requêtes qu'il a reçues, avec 90 secondes au maximum par outil :
 
 | Outil | Sans passerelle | Avec passerelle |
 |---|---|---|
-| sqlmap | 21 427 | **0** |
-| nuclei | 163 | **0** |
+| sqlmap | 15 852 | **0** |
+| nuclei | 153 | **0** |
 
 Mesure du 26 décembre 2026, à refaire avec le
 [guide de test](docs/GUIDE-DE-TEST.md#4-contrôler-les-garde-fous). Sans passerelle, les
@@ -98,8 +98,6 @@ la lecture du rapport et la vérification de chaque garde-fou.
 - **nmap ne passe pas par la passerelle.** Seul le contrôle de périmètre le limite.
 - **La passerelle est facultative.** Sans elle, nuclei et sqlmap peuvent suivre une
   redirection hors périmètre.
-- **nuclei peut être lent derrière la passerelle** et dépasser le délai de 10 minutes.
-  ARIA affiche alors un échec et garde les résultats partiels.
 - **« Vérifié » ne veut pas dire « exploitable ».** Un outil l'a relevé, ou la version
   est touchée : l'opérateur doit confirmer.
 - **Les hypothèses du LLM peuvent être fausses**, surtout avec un petit modèle.

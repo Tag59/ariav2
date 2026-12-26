@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tag59/aria/internal/egress"
 	"github.com/Tag59/aria/internal/engagement"
@@ -108,4 +109,40 @@ rules_of_engagement: {allowed_categories: [recon]}
 	if corps, _ := io.ReadAll(resp.Body); string(corps) != "3 []" {
 		t.Fatalf("obtenu %q", corps)
 	}
+}
+
+// La bibliothèque rawhttp de nuclei lit 5 octets de plus après la ligne d'état, sans
+// limite de temps. Une réponse sans en-tête n'en offre que 2 (la ligne vide) : chaque
+// requête brute bloquait alors un emplacement de nuclei pour toujours.
+func TestProxy_ConnectNeBloquePasRawhttp(t *testing.T) {
+	proxyURL, port := montePasserelle(t)
+	conn, err := net.Dial("tcp", proxyURL.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(2 * time.Second))
+
+	// Comme rawhttp : pas d'en-tête Host.
+	fmt.Fprintf(conn, "CONNECT 127.0.0.1:%s HTTP/1.1\r\n\r\n", port)
+	r := bufio.NewReader(conn)
+	if l, err := r.ReadString('\n'); err != nil || !strings.Contains(l, " 200 ") {
+		t.Fatalf("ligne d'état : %q, %v", l, err)
+	}
+	if _, err := r.Peek(5); err != nil {
+		t.Fatalf("rawhttp resterait bloqué ici : %v", err)
+	}
+	for l := ""; l != "\r\n"; {
+		if l, err = r.ReadString('\n'); err != nil {
+			t.Fatalf("fin des en-têtes : %v", err)
+		}
+	}
+
+	// Le tunnel reste transparent : le premier octet reçu vient de la cible.
+	fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: cible\r\n\r\n")
+	resp, err := http.ReadResponse(r, nil)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("réponse à travers le tunnel : %v, %v", resp, err)
+	}
+	resp.Body.Close()
 }

@@ -96,17 +96,26 @@ injoignable, résultats partiels) ». Derrière la passerelle, nuclei prenait le
 des réponses de la cible : elle coupe désormais la connexion. Rejouer :
 `ARIA_EGRESS_IT=1 go test ./internal/tools -run AbandonReel -v`.
 
+### nuclei figé derrière la passerelle (branche `fix-passerelle-nuclei`)
+
+Le scan s'arrêtait à 32 % et finissait coupé à 10 min. Cause, lue dans la pile de nuclei :
+ses requêtes brutes (bibliothèque rawhttp 0.1.91) lisent 5 octets après la ligne d'état du
+`CONNECT`, sans limite de temps, et notre réponse n'en offrait que 2. Chacune bloquait un
+des 25 emplacements. La passerelle envoie maintenant un en-tête `Proxy-Agent`.
+
+- Scan complet de Juice Shop : 102 s avec la passerelle, 102 s sans, 9 détections chacun.
+- nuclei 3.11.1 et templates v10.5.4 figés dans l'image, avec contrôle d'empreinte.
+- `EgressReel` : 7 154 requêtes de nuclei à travers la passerelle, 0 hors périmètre (2 121
+  auparavant, le scan se figeant en route).
+
 ## En cours
 
-- (rien) — PR #1 à #9 mergées sur `main`.
+- PR `fix-passerelle-nuclei` à relire et merger.
 
 ## À faire (feuille de route)
 
 ### Court terme
-- [ ] nuclei derrière la passerelle : le scan complet marque de longues pauses côté
-      nuclei (la passerelle ne reçoit alors aucune requête) et peut dépasser le délai
-      de 10 min. ARIA l'affiche en « échec (délai dépassé, résultats partiels) » et
-      garde les findings. Pistes : épingler une version de nuclei, réduire les tags.
+- [x] nuclei derrière la passerelle : pauses supprimées, version de nuclei figée.
 - [x] Spike runtime egress : nuclei (`-proxy`) et sqlmap (`--proxy`) honorent le
       proxy, redirections comprises, avec les images réelles.
 - [x] Engagements d'exemple prolongés jusqu'au 2027-12-31.

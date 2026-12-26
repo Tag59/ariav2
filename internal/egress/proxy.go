@@ -163,7 +163,9 @@ func (p *proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 		upstream.Close()
 		return
 	}
-	client.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
+	// L'en-tête n'est pas décoratif : sans lui, les requêtes brutes de nuclei attendent
+	// indéfiniment la suite de la réponse et finissent par figer le scan.
+	client.Write([]byte("HTTP/1.1 200 Connection established\r\nProxy-Agent: ariaegw\r\n\r\n"))
 	go func() { transfer(upstream, client) }()
 	transfer(client, upstream)
 }
