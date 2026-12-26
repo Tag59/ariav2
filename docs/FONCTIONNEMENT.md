@@ -59,7 +59,7 @@ Deux invariants globaux :
 
 ```
 aria/
-├── go.mod                      # module github.com/Tag59/aria (Go 1.25)
+├── go.mod                      # module github.com/Tag59/aria (Go 1.27)
 ├── go.sum
 ├── .gitignore                  # ignore binaires, artefacts de mission, etc.
 ├── README.md                   # disclaimer + principes + schéma + statut
