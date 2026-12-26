@@ -54,17 +54,16 @@ func TestProxy_RefuseIPResolueHorsScope(t *testing.T) {
 	}
 }
 
-// Un hôte in-scope résolu vers une IP in-scope passe le contrôle (pas de 403 ;
-// l'absence d'upstream réel donne un 502, ce qui prouve que le relais a été tenté).
-func TestProxy_AutoriseInScope(t *testing.T) {
-	resolve := func(string) ([]net.IP, error) { return []net.IP{net.ParseIP("10.0.0.10")}, nil }
-	h := egress.NewProxy(engTest(t), resolve)
+// Un hôte in-scope passe le contrôle ; la cible étant injoignable, la connexion est
+// coupée (ni 403, ni réponse que l'outil attribuerait à la cible).
+func TestProxy_CoupeSiCibleInjoignable(t *testing.T) {
+	proxyURL, _ := montePasserelle(t)
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
 
-	req := httptest.NewRequest(http.MethodGet, "http://10.0.0.10/", nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if rec.Code == http.StatusForbidden {
-		t.Fatalf("un hôte in-scope ne devrait pas être refusé (403)")
+	// Port 1 de la machine locale : dans le périmètre, mais fermé.
+	resp, err := client.Get("http://127.0.0.1:1/")
+	if err == nil {
+		resp.Body.Close()
+		t.Fatalf("connexion coupée attendue, obtenu %d", resp.StatusCode)
 	}
 }

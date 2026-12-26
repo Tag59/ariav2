@@ -3,6 +3,8 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -101,17 +103,18 @@ func (n *NucleiScan) Prepare(params map[string]any) (Invocation, error) {
 		return Invocation{}, fmt.Errorf("nuclei_scan: port %d hors bornes", port)
 	}
 
-	url := fmt.Sprintf("%s://%s:%d", scheme, target, port)
+	cible := fmt.Sprintf("%s://%s:%d", scheme, target, port)
 
 	// Commande bornée :
-	//   -jsonl -silent -nc : sortie JSON propre sur stdout
+	//   -jsonl -nc         : résultats JSON sur stdout, messages sur stderr (pas de
+	//                        -silent : il masquerait l'abandon de la cible)
 	//   -duc -ni           : pas de MAJ en ligne ni d'interaction OOB (réseau isolé)
 	//   -t /nuclei-templates : templates embarqués dans l'image
 	//   -pt http + -tags   : on cible le web, sur un jeu de templates pertinents
 	//   -etags dos,intrusive,fuzz : on exclut le destructif/bruyant
 	argv := []string{
-		"nuclei", "-u", url,
-		"-jsonl", "-silent", "-nc",
+		"nuclei", "-u", cible,
+		"-jsonl", "-nc",
 		"-duc", "-ni",
 		"-t", "/nuclei-templates",
 		"-pt", "http",
@@ -140,6 +143,24 @@ func (n *NucleiScan) Prepare(params map[string]any) (Invocation, error) {
 		},
 	}
 	return inv, nil
+}
+
+// incomplet repère l'abandon de la cible : nuclei cesse de la tester quand elle ne
+// répond plus, puis sort en code 0. Seul le service visé compte ; des templates
+// essaient d'autres ports, dont l'absence est normale.
+func (n *NucleiScan) incomplet(inv Invocation, res sandbox.Result) string {
+	i := slices.Index(inv.Spec.Argv, "-u")
+	if i < 0 || i+1 >= len(inv.Spec.Argv) {
+		return ""
+	}
+	u, err := url.Parse(inv.Spec.Argv[i+1])
+	if err != nil {
+		return ""
+	}
+	if strings.Contains(string(res.Stderr), "Skipped "+u.Host+" from target list") {
+		return "cible devenue injoignable, résultats partiels"
+	}
+	return ""
 }
 
 // Parse lit la sortie JSONL de nuclei (un objet par ligne) en findings.

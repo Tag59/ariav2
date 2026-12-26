@@ -57,6 +57,22 @@ type Tool interface {
 	Parse(res sandbox.Result) (Output, error)
 }
 
+// controleAchevement est implémenté par les outils qui peuvent sortir en code 0 sans
+// être allés au bout.
+type controleAchevement interface {
+	// incomplet renvoie la raison de l'interruption, ou "" si l'outil a terminé.
+	incomplet(inv Invocation, res sandbox.Result) string
+}
+
+// Incomplet indique pourquoi l'exécution d'un outil n'est pas allée au bout malgré un
+// code de sortie nul, ou "" si rien ne le laisse penser.
+func Incomplet(t Tool, inv Invocation, res sandbox.Result) string {
+	if c, ok := t.(controleAchevement); ok {
+		return c.incomplet(inv, res)
+	}
+	return ""
+}
+
 // Registry est le catalogue des outils disponibles.
 type Registry struct {
 	tools map[string]Tool

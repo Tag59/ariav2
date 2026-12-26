@@ -28,7 +28,8 @@ const prefixeEchec = "échec"
 func (s Step) Echec() bool { return strings.HasPrefix(s.Status, prefixeEchec) }
 
 // statutExecution traduit la fin d'un conteneur en statut lisible par l'opérateur.
-func statutExecution(res sandbox.Result) string {
+// incomplet est la raison donnée par l'outil s'il s'est interrompu en code 0.
+func statutExecution(res sandbox.Result, incomplet string) string {
 	switch {
 	case res.TimedOut:
 		return prefixeEchec + " (délai dépassé, résultats partiels)"
@@ -36,6 +37,8 @@ func statutExecution(res sandbox.Result) string {
 		return prefixeEchec + " (code 137, tué : mémoire insuffisante ?)"
 	case res.ExitCode != 0:
 		return fmt.Sprintf("%s (code %d)", prefixeEchec, res.ExitCode)
+	case incomplet != "":
+		return prefixeEchec + " (" + incomplet + ")"
 	}
 	return "exécuté"
 }
@@ -99,7 +102,7 @@ func (p *Planner) RunRecon(ctx context.Context, store *graph.Store, runner sandb
 			Rationale:  d.Rationale,
 			ExitCode:   res.ExitCode,
 			HostsFound: len(out.Hosts),
-			Status:     statutExecution(res),
+			Status:     statutExecution(res, tools.Incomplet(tool, inv, res)),
 		}
 		steps = append(steps, st)
 		if p.OnStep != nil {

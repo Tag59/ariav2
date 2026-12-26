@@ -121,7 +121,7 @@ func (e *Executor) ExecutePlaybook(ctx context.Context, store *graph.Store, h gr
 				Rationale:  st.Rationale,
 				ExitCode:   res.ExitCode,
 				HostsFound: len(out.Hosts),
-				Status:     statutExecution(res),
+				Status:     statutExecution(res, tools.Incomplet(tool, inv, res)),
 			}
 			steps = append(steps, done)
 			if e.OnStep != nil {

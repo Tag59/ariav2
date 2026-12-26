@@ -88,9 +88,17 @@ Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run EgressReel -v`.
   BaseReelle -v`.
 - Fusion des doublons corrigée : le même titre sur deux ports restait un seul finding.
 
+### Abandon silencieux de nuclei (branche `fix-nuclei-abandon`)
+
+Quand la cible tombe en plein scan, nuclei l'abandonne et sort en code 0 : ARIA
+affichait « exécuté » sans résultat. L'abandon est maintenant un « échec (cible devenue
+injoignable, résultats partiels) ». Derrière la passerelle, nuclei prenait les 502 pour
+des réponses de la cible : elle coupe désormais la connexion. Rejouer :
+`ARIA_EGRESS_IT=1 go test ./internal/tools -run AbandonReel -v`.
+
 ## En cours
 
-- (rien) — PR #1 à #4 mergées sur `main`.
+- PR `fix-nuclei-abandon` à relire et merger.
 
 ## À faire (feuille de route)
 
