@@ -163,5 +163,7 @@ supplémentaire.
 
 ## License / disclaimer
 
+Released under the [MIT License](LICENSE).
+
 Educational project. No warranty. The author declines all responsibility for any
 use outside the authorization framework stated at the top of this file.
