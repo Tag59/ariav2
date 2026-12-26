@@ -10,18 +10,25 @@ FROM alpine:3.20
 
 RUN apk add --no-cache ca-certificates wget unzip git
 
-# Récupère la dernière version publiée de nuclei et installe le binaire.
+# Versions figées : deux constructions donnent le même scanner et les mêmes règles.
+# Pour les monter, changer les valeurs ci-dessous (l'empreinte du zip est affichée sur
+# la page de la version), puis rejouer les tests ARIA_EGRESS_IT de internal/tools.
+ARG NUCLEI_VERSION=3.11.1
+ARG NUCLEI_SHA256=ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
+ARG TEMPLATES_VERSION=v10.5.4
+ARG TEMPLATES_COMMIT=e7a2f7f0267cc447568b0463bf398a85685e6793
+
 RUN set -eux; \
-    VER="$(wget -qO- https://api.github.com/repos/projectdiscovery/nuclei/releases/latest \
-        | grep -oE '"tag_name": *"v[0-9.]+"' | grep -oE 'v[0-9.]+' | head -1)"; \
-    NUM="${VER#v}"; \
-    wget -qO /tmp/nuclei.zip "https://github.com/projectdiscovery/nuclei/releases/download/${VER}/nuclei_${NUM}_linux_amd64.zip"; \
+    wget -qO /tmp/nuclei.zip "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_linux_amd64.zip"; \
+    echo "${NUCLEI_SHA256}  /tmp/nuclei.zip" | sha256sum -c -; \
     unzip -o /tmp/nuclei.zip nuclei -d /usr/local/bin; \
     chmod +x /usr/local/bin/nuclei; \
     rm /tmp/nuclei.zip
 
 # Embarque les templates (clonés au build) dans un dossier fixe, lisible par tous.
-RUN git clone --depth 1 https://github.com/projectdiscovery/nuclei-templates /nuclei-templates
+RUN set -eux; \
+    git clone --depth 1 --branch "${TEMPLATES_VERSION}" https://github.com/projectdiscovery/nuclei-templates /nuclei-templates; \
+    test "$(git -C /nuclei-templates rev-parse HEAD)" = "${TEMPLATES_COMMIT}"
 
 # Utilisateur non privilégié.
 RUN adduser -D -u 1000 scanner

@@ -135,9 +135,11 @@ go run ./cmd/aria -engagement examples/engagement.lab.yaml -recon \
 docker logs aria-egw
 ```
 
-Compte environ 11 minutes. nuclei y est lent et atteint souvent sa limite de 10 minutes :
-ARIA affiche alors `échec (délai dépassé, résultats partiels)` et garde ce qui a été
-trouvé. La dernière commande montre les sorties refusées (`REFUS (hors scope)`).
+Compte environ 4 minutes, comme sans passerelle. La dernière commande montre les sorties
+refusées (`REFUS (hors scope)`).
+
+Si tu avais construit les images avant le 27 décembre 2026, reconstruis `aria/nuclei` et garde
+l'option `--build` : l'ancienne passerelle figeait nuclei.
 
 Si tu as changé d'adresse ou d'engagement, la passerelle doit appliquer le même fichier
 que la mission. Avant le `docker compose` :

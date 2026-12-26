@@ -208,9 +208,7 @@ func TestAbandonReel(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Logf("exit=%d durée=%s incomplet=%q", res.ExitCode, res.Duration.Round(time.Second), Incomplet(n, inv, res))
-			// Derrière la passerelle, nuclei peut mettre plus de 90 s à finir : seul le
-			// signalement compte ici, un délai dépassé étant déjà un échec.
-			if Incomplet(n, inv, res) == "" {
+			if res.TimedOut || res.ExitCode != 0 || Incomplet(n, inv, res) == "" {
 				t.Errorf("abandon non détecté (délai dépassé=%v)\n%s", res.TimedOut, res.Stderr)
 			}
 		})
