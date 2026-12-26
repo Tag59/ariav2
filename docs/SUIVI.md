@@ -127,13 +127,27 @@ filtrage chargé l'outil ne démarre pas.
 
 Rejouer : `ARIA_EGRESS_IT=1 go test ./internal/tools -run 'EgressReel|NmapReel' -v`.
 
-**Défaut antérieur trouvé au passage, non corrigé ici** : derrière la passerelle, nuclei ne
-s'arrête plus quand la cible disparaît. `AbandonReel/abandon-passerelle` échoue aussi sur
-`main` (2 essais sur 2). ARIA affiche alors « échec (délai dépassé) » au bout de 10 min.
+### nuclei ne s'arrêtait plus quand la cible tombait (branche `fix-abandon-passerelle`)
+
+Derrière la passerelle, nuclei continuait jusqu'au délai de 10 min. Deux causes :
+
+- La passerelle fermait proprement la connexion (ou répondait 502 en `CONNECT`), ce que
+  nuclei ne compte pas comme une panne. Elle la réinitialise maintenant (RST).
+- Une machine disparue fait attendre 3 à 10 s chaque connexion. nuclei annonçait l'abandon,
+  puis son compteur repartait de zéro. Après 30 échecs sans succès (le seuil de nuclei), la
+  passerelle refuse immédiatement l'adresse pendant 10 s, puis réessaie.
+
+| Panne en plein scan | Avant | Après |
+|---|---|---|
+| Service arrêté | tourne encore après 60 s (2 essais sur 2) | arrêt en 4 à 5 s |
+| Machine disparue, RST seul | 4 essais sur 6 encore actifs après 60 s | arrêt en 7 à 14 s (6 sur 6) |
+
+`AbandonReel` couvre les deux pannes, en direct et par la passerelle.
 
 ## En cours
 
-- PR `confinement-reseau` ouverte, à relire.
+- PR #11 `confinement-reseau` ouverte, à relire.
+- PR `fix-abandon-passerelle` ouverte, basée sur la #11 : merger la #11 d'abord.
 
 ## À faire (feuille de route)
 
@@ -153,7 +167,7 @@ s'arrête plus quand la cible disparaît. `AbandonReel/abandon-passerelle` écho
 ### P2 — Capacités
 - [x] `sqli_probe` générique (découverte par crawl ; déjà en place dans le playbook).
 - [x] Confinement réseau de tous les outils, nmap compris (gardien nftables).
-- [ ] Passerelle : nuclei doit s'arrêter quand la cible disparaît.
+- [x] Passerelle : nuclei s'arrête quand la cible disparaît.
 
 ### P3 — Présentation / outillage
 - [x] CI GitHub Actions (gofmt, vet, build, test).

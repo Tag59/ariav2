@@ -290,6 +290,9 @@ Mitigations:
   rebinding). The gateway reuses the same `InScope` as the rest of ARIA — one source
   of truth. Fail-safe: with no gateway reachable on an internal network, nothing
   egresses at all, and ARIA refuses to start if the tools' network is not `internal`.
+- **A dead target looks dead through the gateway.** Failed connections are reset (RST),
+  not answered with a 502, and after 30 consecutive failures the address is refused at once
+  for 10 s before a new attempt. Otherwise nuclei keeps scanning a host that is gone.
 - **Two networks, one gateway.** The HTTP tools sit on `-egress-network` (default
   `aria-internal`); nmap stays on `-network`, next to the target. The gateway is
   attached to both, which is the only path between them.

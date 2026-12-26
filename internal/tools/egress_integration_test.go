@@ -25,8 +25,10 @@ import (
 // gardien l'isolent. Le témoin, lancé sans ARIA, prouve que l'outil suit la redirection.
 
 // Serveur HTTP minimal : journalise chaque requête ; redirige si une cible est donnée.
+// SIGUSR1 arrête le service mais garde la machine, qui refuse alors les connexions.
 const serveurPython = `
-import sys
+import os, signal, sys
+signal.signal(signal.SIGUSR1, lambda *a: os.execvp("sleep", ["sleep", "600"]))
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 dest = sys.argv[1] if len(sys.argv) > 1 else ""
 class H(BaseHTTPRequestHandler):
@@ -208,15 +210,17 @@ func TestEgressReel(t *testing.T) {
 }
 
 // TestAbandonReel arrête la cible en plein scan : nuclei sort en code 0, et ARIA doit
-// le voir, en direct comme derrière la passerelle.
+// le voir, en direct comme derrière la passerelle. La machine entière disparaît (délais
+// dépassés), ou seulement son service (connexions refusées) : nuclei réagit autrement.
 func TestAbandonReel(t *testing.T) {
 	if os.Getenv("ARIA_EGRESS_IT") == "" {
 		t.Skip("ARIA_EGRESS_IT non défini : test avec les images réelles ignoré")
 	}
-	for _, confine := range []bool{true, false} {
-		cas := "abandon-direct"
-		if confine {
-			cas = "abandon-passerelle"
+	for _, cas := range []string{"machine-direct", "machine-passerelle", "service-direct", "service-passerelle"} {
+		confine := strings.HasSuffix(cas, "passerelle")
+		arreter := []string{"stop", "-t", "0"}
+		if strings.HasPrefix(cas, "service") {
+			arreter = []string{"kill", "-s", "USR1"}
 		}
 		t.Run(cas, func(t *testing.T) {
 			t.Parallel()
@@ -235,7 +239,7 @@ func TestAbandonReel(t *testing.T) {
 			}
 			inv.Spec.Timeout = 90 * time.Second
 			inv.Spec.Allow = autoriser(l.ipRebond)
-			arret := time.AfterFunc(20*time.Second, func() { exec.Command("docker", "stop", "-t", "0", l.rebond).Run() })
+			arret := time.AfterFunc(20*time.Second, func() { exec.Command("docker", append(arreter, l.rebond)...).Run() })
 			defer arret.Stop()
 			res := lancer(t, inv.Spec)
 			t.Logf("exit=%d durée=%s incomplet=%q", res.ExitCode, res.Duration.Round(time.Second), Incomplet(n, inv, res))
