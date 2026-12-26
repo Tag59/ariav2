@@ -52,7 +52,8 @@ func docker(t *testing.T, args ...string) string {
 
 type labEgress struct{ lab, interne, rebond, canari, egw, ipRebond string }
 
-func monteLab(t *testing.T, nom string) labEgress {
+// monteLab prépare le montage. Sans redirection, « rebond » répond 200 à tout.
+func monteLab(t *testing.T, nom string, redirige bool) labEgress {
 	t.Helper()
 	p := fmt.Sprintf("aria-it-%s-%d", nom, os.Getpid())
 	l := labEgress{lab: p + "-lab", interne: p + "-int", rebond: p + "-rebond", canari: p + "-canari", egw: p + "-egw"}
@@ -70,7 +71,11 @@ func monteLab(t *testing.T, nom string) labEgress {
 		return docker(t, "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", nom)
 	}
 	ipCanari := serveur(l.canari)
-	l.ipRebond = serveur(l.rebond, "http://"+ipCanari)
+	if redirige {
+		l.ipRebond = serveur(l.rebond, "http://"+ipCanari)
+	} else {
+		l.ipRebond = serveur(l.rebond)
+	}
 
 	eng := filepath.Join(t.TempDir(), "engagement.yaml")
 	yml := fmt.Sprintf(`name: it
@@ -119,7 +124,7 @@ func TestEgressReel(t *testing.T) {
 			}
 			t.Run(cas, func(t *testing.T) {
 				t.Parallel()
-				l := monteLab(t, cas)
+				l := monteLab(t, cas, true)
 				reseau := l.lab
 				if confine {
 					reseau = l.interne
@@ -162,5 +167,52 @@ func TestEgressReel(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestAbandonReel arrête la cible en plein scan : nuclei sort en code 0, et ARIA doit
+// le voir, en direct comme derrière la passerelle.
+func TestAbandonReel(t *testing.T) {
+	if os.Getenv("ARIA_EGRESS_IT") == "" {
+		t.Skip("ARIA_EGRESS_IT non défini : test avec les images réelles ignoré")
+	}
+	for _, confine := range []bool{true, false} {
+		cas := "abandon-direct"
+		if confine {
+			cas = "abandon-passerelle"
+		}
+		t.Run(cas, func(t *testing.T) {
+			t.Parallel()
+			l := monteLab(t, cas, false)
+			reseau := l.lab
+			if confine {
+				reseau = l.interne
+			}
+			n := NewNucleiScan("", sandbox.NetworkPolicy{Mode: sandbox.NetIsolated, NetworkName: reseau})
+			if confine {
+				n.SetEgressProxy("http://" + l.egw + ":8888")
+			}
+			inv, err := n.Prepare(map[string]any{"target": l.ipRebond})
+			if err != nil {
+				t.Fatal(err)
+			}
+			inv.Spec.Timeout = 90 * time.Second
+			r, err := sandbox.NewDockerRunner(sandbox.DockerConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			arret := time.AfterFunc(20*time.Second, func() { exec.Command("docker", "stop", "-t", "0", l.rebond).Run() })
+			defer arret.Stop()
+			res, err := r.Run(context.Background(), inv.Spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("exit=%d durée=%s incomplet=%q", res.ExitCode, res.Duration.Round(time.Second), Incomplet(n, inv, res))
+			// Derrière la passerelle, nuclei peut mettre plus de 90 s à finir : seul le
+			// signalement compte ici, un délai dépassé étant déjà un échec.
+			if Incomplet(n, inv, res) == "" {
+				t.Errorf("abandon non détecté (délai dépassé=%v)\n%s", res.TimedOut, res.Stderr)
+			}
+		})
 	}
 }

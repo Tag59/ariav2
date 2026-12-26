@@ -134,8 +134,10 @@ func (p *proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	outReq.ContentLength = r.ContentLength // sinon le corps repart en « chunked »
 	resp, err := p.transport.RoundTrip(outReq)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("egress : upstream injoignable : %v", err), http.StatusBadGateway)
-		return
+		// On coupe la connexion au lieu de répondre 502 : l'outil prendrait ce code pour
+		// une réponse de la cible et continuerait à scanner un hôte tombé.
+		log.Printf("egress : cible injoignable %s : %v", r.Host, err)
+		panic(http.ErrAbortHandler)
 	}
 	defer resp.Body.Close()
 	copyHeaders(w.Header(), resp.Header)

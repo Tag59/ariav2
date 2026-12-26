@@ -17,6 +17,21 @@ func (r runnerResultat) Run(context.Context, sandbox.Spec) (sandbox.Result, erro
 	return r.res, nil
 }
 
+// De bout en bout : l'abandon signalé par nuclei devient un échec malgré le code 0.
+func TestExecutePlaybook_CibleAbandonnee(t *testing.T) {
+	reg := tools.NewRegistry()
+	_ = reg.Register(tools.NewNucleiScan("", sandbox.NetworkPolicy{}))
+	res := sandbox.Result{Stderr: []byte("[INF] Skipped 10.0.0.5:3000 from target list as found unresponsive permanently")}
+	exec := NewExecutor(reg, engagementScope(t, "10.0.0.0/24"), runnerResultat{res}, AutoDeny{})
+	steps, err := exec.ExecutePlaybook(context.Background(), graph.NewStore(), hostHTTP(), playbookExec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !steps[0].Echec() {
+		t.Errorf("statut = %q, échec attendu", steps[0].Status)
+	}
+}
+
 // Un outil tué ou en erreur ne doit jamais passer pour un scan réussi : sinon
 // « aucun finding » se lit comme « aucune vulnérabilité ».
 func TestExecutePlaybook_StatutEchec(t *testing.T) {
