@@ -4,7 +4,7 @@
 > faire. Mis à jour au fil de l'eau. Pour le détail de fonctionnement, voir
 > [`FONCTIONNEMENT.md`](FONCTIONNEMENT.md) et [`architecture.md`](architecture.md).
 
-Dernière mise à jour : 2026-12-26 (PR #1 à #12 mergées, v0.1.1 publiée).
+Dernière mise à jour : 2026-12-27 (PR #1 à #12 mergées, v0.2.0 publiée).
 
 ## État courant
 
@@ -146,7 +146,7 @@ Derrière la passerelle, nuclei continuait jusqu'au délai de 10 min. Deux cause
 
 ## En cours
 
-- (rien) — PR #1 à #12 mergées sur `main`. Les #11 et #12 ne sont pas encore dans une version publiée.
+- (rien) — PR #1 à #12 mergées sur `main`. Les #11 et #12 sont incluses dans la v0.2.0.
 
 ## À faire (feuille de route)
 
@@ -172,7 +172,7 @@ Derrière la passerelle, nuclei continuait jusqu'au délai de 10 min. Deux cause
 - [x] CI GitHub Actions (gofmt, vet, build, test).
 - [x] Job `govulncheck` en CI (PR #6), avec le passage à Go 1.27.5 (5 vulnérabilités de la
       bibliothèque standard touchaient le code compilé en 1.27.3).
-- [x] Versions v0.1.0 et v0.1.1 publiées sur GitHub.
+- [x] Versions v0.1.0, v0.1.1 et v0.2.0 publiées sur GitHub.
 - [x] Licence MIT (PR #7, incluse depuis la v0.1.1).
 - [x] README réécrit et guide de test ([`GUIDE-DE-TEST.md`](GUIDE-DE-TEST.md), PR #8).
 - [x] GIF de démonstration dans le README, et affichage de la TUI corrigé (fenêtre de
